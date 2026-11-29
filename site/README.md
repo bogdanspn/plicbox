@@ -103,6 +103,7 @@ The page picks the visitor's theme, loads a video only once it's on screen and s
 motion. `mail-*.png` is only the link preview image.
 
 To record them again after UI changes, run `site/record-videos.ps1` (about four minutes; needs ffmpeg,
-`winget install Gyan.FFmpeg`). It builds the app separately, lets it film itself with `--demo --record-site <folder>`, and
+`winget install Gyan.FFmpeg`, and Inter 4 installed, the static `extras/ttf/Inter-*.ttf` from
+[rsms/inter](https://github.com/rsms/inter/releases): the app films itself in Inter, like the page). It builds the app separately, lets it film itself with `--demo --record-site <folder>`, and
 encodes the results into `media/`. Keep the app window on screen while it records; other windows in front are fine.
 `--screenshot-site <folder>` still takes still pictures of each module, if needed.

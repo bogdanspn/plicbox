@@ -13,6 +13,12 @@ if (-not $ffmpeg) {
 }
 if (-not $ffmpeg) { throw "ffmpeg not found. Install it with: winget install Gyan.FFmpeg" }
 $env:PLICBOX_FFMPEG = $ffmpeg
+# The app films itself in Inter, the website's font, which has to be installed (Inter 4 from https://rsms.me/inter,
+# the static "extras/ttf" files: WPF handles the variable font badly).
+Add-Type -AssemblyName PresentationCore
+if (-not ([System.Windows.Media.Fonts]::SystemFontFamilies | Where-Object Source -eq "Inter")) {
+    throw "Inter isn't installed. Install Inter 4 (extras/ttf/Inter-*.ttf from https://github.com/rsms/inter/releases)."
+}
 
 # A separate build, so a running Plicbox (or one open in the IDE) doesn't lock anything.
 dotnet build "$repo\src\Plicbox.App" -nologo -v q "-p:OutDir=$work/bin/" "-p:IntermediateOutputPath=$work/obj/"

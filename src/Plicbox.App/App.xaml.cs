@@ -260,6 +260,10 @@ public partial class App : Application
 
             // Settings > Appearance (accent, font, message size): now, and whenever settings change.
             var settingsStore = _host.Services.GetRequiredService<ISettingsStore>();
+            // The website is set in Inter, so its pictures show the app in Inter too (when it's installed; the demo's
+            // settings are its own and start fresh each time, so this never reaches real settings).
+            if (demo && (Args.Contains("--record-site") || Args.Contains("--screenshot-site")) && Appearance.Fonts.Contains("Inter"))
+                settingsStore.Save(settingsStore.Current with { UiFont = "Inter", MessageFont = Appearance.MessageFonts.Contains("Inter") ? "Inter" : null });
             Theme.ForceDark = Args.Contains("--dark"); // dev aid: screenshots in dark mode
             MessageDialog.Unattended = Args.Any(a => a.StartsWith("--screenshot", StringComparison.Ordinal) || a.StartsWith("--dev-", StringComparison.Ordinal) || a == "--measure");
             Appearance.Apply(settingsStore.Current);

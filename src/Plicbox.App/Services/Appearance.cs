@@ -44,7 +44,7 @@ public static class Appearance
     /// keep plain-text tables and code lined up. Only installed ones are offered.
     /// </summary>
     public static IReadOnlyList<string> MessageFonts { get; } =
-        new[] { DefaultFont, "Segoe UI Variable Text", "Aptos", "Calibri", "Arial", "Verdana", "Tahoma", "Georgia", "Cambria", "Consolas", "Cascadia Mono" }
+        new[] { DefaultFont, "Segoe UI Variable Text", "Aptos", "Inter", "Calibri", "Arial", "Verdana", "Tahoma", "Georgia", "Cambria", "Consolas", "Cascadia Mono" }
             .Where(name => name == DefaultFont || System.Windows.Media.Fonts.SystemFontFamilies.Any(f => f.Source == name))
             .ToList();
 
