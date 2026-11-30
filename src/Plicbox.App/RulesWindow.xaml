@@ -25,19 +25,24 @@
 
         <!-- Toolbar -->
         <Border Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="20,10">
-            <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource PrimaryButton}" Command="{Binding SaveAndCloseCommand}" Padding="14,7">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource Icon}" Text="&#xE74E;" Margin="0,0,8,0" />
-                        <TextBlock Text="{local:T 'Save &amp; Close'}" />
-                    </StackPanel>
-                </Button>
-                <Button Content="{local:T 'Cancel'}" IsCancel="True" Margin="10,0,0,0" Padding="14,6" />
-                <Button Style="{StaticResource ToolbarButton}" Tag="&#xE710;" Content="{local:T 'New rule'}" Command="{Binding NewRuleCommand}" Margin="14,0,0,0" />
-                <Button Style="{StaticResource ToolbarButton}" Tag="&#xE74D;" Content="{local:T 'Delete'}" Command="{Binding DeleteRuleCommand}" />
-                <Button Style="{StaticResource ToolbarButton}" Tag="&#xE70E;" Command="{Binding MoveUpCommand}" ToolTip="{local:T 'Run earlier'}" Margin="10,0,0,0" />
-                <Button Style="{StaticResource ToolbarButton}" Tag="&#xE70D;" Command="{Binding MoveDownCommand}" ToolTip="{local:T 'Run later'}" />
-            </StackPanel>
+            <DockPanel>
+                <!-- Deleting and reordering sit apart on the right, away from Save & Close -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Style="{StaticResource ToolbarButton}" Tag="&#xE74D;" Content="{local:T 'Delete'}" Command="{Binding DeleteRuleCommand}" />
+                    <Button Style="{StaticResource ToolbarButton}" Tag="&#xE70E;" Command="{Binding MoveUpCommand}" ToolTip="{local:T 'Run earlier'}" Margin="10,0,0,0" />
+                    <Button Style="{StaticResource ToolbarButton}" Tag="&#xE70D;" Command="{Binding MoveDownCommand}" ToolTip="{local:T 'Run later'}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal">
+                    <Button Style="{StaticResource PrimaryButton}" Command="{Binding SaveAndCloseCommand}" Padding="14,7">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="&#xE74E;" Margin="0,0,8,0" />
+                            <TextBlock Text="{local:T 'Save &amp; Close'}" />
+                        </StackPanel>
+                    </Button>
+                    <Button Content="{local:T 'Cancel'}" IsCancel="True" Margin="10,0,0,0" Padding="14,6" />
+                    <Button Style="{StaticResource ToolbarButton}" Tag="&#xE710;" Content="{local:T 'New rule'}" Command="{Binding NewRuleCommand}" Margin="14,0,0,0" />
+                </StackPanel>
+            </DockPanel>
         </Border>
 
         <TextBlock Grid.Row="1" Text="{Binding Error}" Foreground="{DynamicResource DangerTextBrush}" Margin="18,8,18,0" TextWrapping="Wrap"
