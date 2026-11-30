@@ -7,6 +7,7 @@ Everything needed to fill in the Google Cloud console (Google Auth Platform) for
 | `plicbox-logo-120.png` | App logo for the Branding page (120×120 PNG, as Google asks) |
 | `scope-justifications.md` | Text to paste into the Data access / verification form, one block per scope |
 | `demo-video.md` | Shot list for the unlisted YouTube video Google asks for |
+| `sandbox/` | Clean Windows Sandbox for recording that video, with the release build and a screen recorder |
 
 ## 1. Put the website up
 

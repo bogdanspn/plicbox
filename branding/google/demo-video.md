@@ -11,6 +11,22 @@ and paste the link into the verification form.
 - 1080p, no music needed. Short captions or voice-over help ("Now showing calendar access").
 - About 3–5 minutes.
 
+## Recording in Windows Sandbox
+
+The everyday PC has passkey and password pop-ups over sign-in fields, so record in a clean, throwaway Windows instead:
+
+1. Once, as admin: `Enable-WindowsOptionalFeature -Online -FeatureName Containers-DisposableClientVM -All`, then restart.
+2. Run `branding\google\sandbox\start-sandbox.ps1`. It opens the sandbox maximised, quiets Edge
+   (no first-run pages, no password saving) and installs the release build from `artifacts\releases`. Use 0.1.26 or later:
+   in the sandbox WebView2 can't be found the usual way (WebView2Feedback issue 5697), and older builds show no message bodies.
+3. Wait for the **Ready** message (about a minute). **Start recording** and **Stop recording** are
+   then on the sandbox desktop. Go through the shot list; don't resize the sandbox window while recording. If setup fails, its
+   log is in `artifacts\google-demo\logs`.
+4. Recordings land in `artifacts\google-demo\recordings` on the PC and survive closing the sandbox. Closing it wipes everything
+   else, so a bad take is just close and run the script again.
+
+Sign in with a Google account that has **no passkey**, or Google's own page will offer one. Say "Not now" if it asks to create one.
+
 ## Shot list
 
 1. **The app and its website.** Open https://plicbox.bogdanrosu.net/ briefly, then start Plicbox. Shows the app name and home page match.

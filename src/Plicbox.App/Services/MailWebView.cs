@@ -42,9 +42,32 @@ public static partial class MailWebView
     private static readonly string[] EarlierFolders = ["WebView2"];
 
     /// <summary>What every web view runs in.</summary>
-    public static Task<CoreWebView2Environment> EnvironmentAsync() => CoreWebView2Environment.CreateAsync(
-        userDataFolder: Path.Combine(App.OwnDir, Folder),
-        options: new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = $"--host-resolver-rules=\"{LocalNetwork.BrowserRules}\"" });
+    public static async Task<CoreWebView2Environment> EnvironmentAsync()
+    {
+        try { return await CreateEnvironmentAsync(browserFolder: null); }
+        // Since a Windows update in September 2026, WebView2 can be installed yet not found (seen in Windows Sandbox, where
+        // naming its folder is the only thing that works, not even WEBVIEW2_BROWSER_EXECUTABLE_FOLDER):
+        // https://github.com/MicrosoftEdge/WebView2Feedback/issues/5697
+        catch (WebView2RuntimeNotFoundException) when (InstalledRuntimeFolder() is { } folder)
+        {
+            Serilog.Log.Warning("WebView2 wasn't found the usual way; using {Folder}", folder);
+            return await CreateEnvironmentAsync(folder);
+        }
+    }
+
+    private static Task<CoreWebView2Environment> CreateEnvironmentAsync(string? browserFolder) => CoreWebView2Environment.CreateAsync(
+        browserFolder, Path.Combine(App.OwnDir, Folder),
+        new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = $"--host-resolver-rules=\"{LocalNetwork.BrowserRules}\"" });
+
+    /// <summary>The newest installed WebView2 runtime's folder (for everyone, else just this user), if any.</summary>
+    private static string? InstalledRuntimeFolder() =>
+        new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.LocalApplicationData }
+            .Select(root => Path.Combine(Environment.GetFolderPath(root), "Microsoft", "EdgeWebView", "Application"))
+            .Where(Directory.Exists)
+            .SelectMany(Directory.EnumerateDirectories)
+            .Where(dir => Version.TryParse(Path.GetFileName(dir), out _) && File.Exists(Path.Combine(dir, "msedgewebview2.exe")))
+            .OrderByDescending(dir => Version.Parse(Path.GetFileName(dir)))
+            .FirstOrDefault();
 
     /// <summary>
     /// Pictures and styles of a message never come from this computer or the local network (a router's pages, say), also
