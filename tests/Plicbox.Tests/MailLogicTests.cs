@@ -337,6 +337,17 @@ public sealed class MailHelpersTests
     }
 
     [Theory]
+    [InlineData("imap.mail.yahoo.com", "Yahoo")]
+    [InlineData("smtp.aol.com", "AOL")]
+    public void Yahoo_and_AOL_say_where_app_passwords_are_and_why_they_can_be_missing(string host, string name)
+    {
+        // They only show External connections to accounts that have signed in from the same browser for several days.
+        var steps = AccountDiscovery.HelpFor(host)!.Steps;
+        Assert.Contains("External connections", steps);
+        Assert.Contains($"keep signing in to {name}", steps);
+    }
+
+    [Theory]
     [InlineData("mail.myhost.example")]
     [InlineData("notgmail.com")]
     [InlineData("imap.zoho.example")]

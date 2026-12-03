@@ -12,7 +12,7 @@ namespace Plicbox.App;
 
 public partial class AccountSetupWindow : Window
 {
-    private enum Step { Identity, Google, Microsoft, Password, Done }
+    private enum Step { Identity, Google, Microsoft, Yahoo, Password, Done }
 
     private static readonly string[] Colors = ["#F7931E", "#3B82F6", "#10B981", "#8B5CF6", "#EF4444", "#0EA5E9"];
 
@@ -21,6 +21,7 @@ public partial class AccountSetupWindow : Window
     private readonly IAccountRepository _accounts;
     private readonly GoogleAuth _google;
     private readonly MicrosoftAuth _microsoft;
+    private readonly YahooAuth _yahoo;
     private readonly GmailAliases _gmailAliases;
     private CancellationTokenSource? _cts;
     private string? _helpUrl; // the provider's page for what it wants done first
@@ -35,11 +36,11 @@ public partial class AccountSetupWindow : Window
     private bool _sendingBlocked; // the last check: Outlook.com reads fine but won't take mail from apps (5.7.139)
 
     public AccountSetupWindow(AccountDiscovery discovery, MailEngine engine, IAccountRepository accounts, GoogleAuth google,
-        MicrosoftAuth microsoft, GmailAliases gmailAliases)
+        MicrosoftAuth microsoft, YahooAuth yahoo, GmailAliases gmailAliases)
     {
         InitializeComponent();
         Icon = Services.WindowIcons.AddAccount;
-        (_discovery, _engine, _accounts, _google, _microsoft, _gmailAliases) = (discovery, engine, accounts, google, microsoft, gmailAliases);
+        (_discovery, _engine, _accounts, _google, _microsoft, _yahoo, _gmailAliases) = (discovery, engine, accounts, google, microsoft, yahoo, gmailAliases);
         Loaded += (_, _) => GoogleQuickButton.Focus();
         MaxHeight = SystemParameters.WorkArea.Height - 40; // taller content scrolls instead
         Closed += (_, _) => _cts?.Cancel();
@@ -107,6 +108,7 @@ public partial class AccountSetupWindow : Window
             Step.Identity => DiscoverAsync,
             Step.Google => SignInWithGoogleAsync,
             Step.Microsoft => SignInWithMicrosoftAsync,
+            Step.Yahoo => SignInWithYahooAsync,
             _ => SignInWithPasswordAsync,
         });
     }
@@ -181,6 +183,10 @@ public partial class AccountSetupWindow : Window
             // Microsoft refuses passwords from mail apps, so there's no password route to offer.
             _microsoftHint = Email;
             ShowMicrosoftStep();
+        }
+        else if (_found?.Provider == ProviderKind.Yahoo && YahooAuth.MailAccessApproved && !_preferPassword)
+        {
+            ShowYahooStep();
         }
         else
         {
@@ -341,6 +347,54 @@ public partial class AccountSetupWindow : Window
         await SaveAsync(outlook, result.Email, Name(), result.Email, AuthKind.MicrosoftOAuth, result.AccountKey, ct);
     }
 
+    // ───────────────────────── step 2d: Yahoo ─────────────────────────
+
+    private void ShowYahooStep()
+    {
+        _step = Step.Yahoo;
+        _provider = ProviderKind.Yahoo;
+        StepIdentity.Visibility = StepGoogle.Visibility = StepMicrosoft.Visibility = StepPassword.Visibility = Visibility.Collapsed;
+        StepYahoo.Visibility = Visibility.Visible;
+        YahooIntro.Text = L.F("{0} uses Yahoo.", Email[(Email.LastIndexOf('@') + 1)..]) + " "
+            + L.T("Plicbox opens your browser so you sign in with Yahoo directly. Your password never passes through Plicbox.");
+        Subtitle.Text = L.T("Sign in with Yahoo.");
+        PrimaryButton.Content = L.T("Sign in with Yahoo");
+        PrimaryButton.IsEnabled = true;
+    }
+
+    private void YahooAppPassword_Click(object sender, RoutedEventArgs e)
+    {
+        HideError();
+        _preferPassword = true;
+        StepYahoo.Visibility = Visibility.Collapsed;
+        ShowPasswordStep(_found);
+    }
+
+    private async Task SignInWithYahooAsync(CancellationToken ct)
+    {
+        SetBusy(true, L.T("Waiting for you to sign in in the browser…"));
+        var result = await _yahoo.SignInAsync(Email, ct);
+        if (!string.Equals(result.Email, Email, StringComparison.OrdinalIgnoreCase))
+        {
+            ShowError(L.F("You signed in to Yahoo as {0}, not {1}. Try again and pick the right account.", result.Email, Email));
+            return;
+        }
+        if (await FindAsync(result.Email, ct) is { } added)
+        {
+            if (added.Auth != AuthKind.YahooOAuth) { ShowError(L.F("{0} is already added.", result.Email)); return; }
+            _engine.UpdateSecret(added.Id, result.TokenJson);
+            ShowDoneStep(L.F("{0} is already in Plicbox, so its sign-in was renewed.", result.Email));
+            return;
+        }
+
+        // Prove the token works for both directions before saving anything.
+        var yahoo = _found! with { Username = result.Email }; // the Yahoo step only follows finding Yahoo's servers
+        var login = new MailLogin(result.Email, AccessToken: result.AccessToken);
+        if (!await TestAsync(yahoo, login, login, ct)) return;
+        var name = NameBox.Text.Trim() is { Length: > 0 } typed ? typed : result.Name ?? result.Email;
+        await SaveAsync(yahoo, result.Email, name, result.Email, AuthKind.YahooOAuth, result.TokenJson, ct);
+    }
+
     // ───────────────────────── step 2b: password ─────────────────────────
 
     private void ShowPasswordStep(DiscoveredSettings? found)
@@ -350,7 +404,7 @@ public partial class AccountSetupWindow : Window
         StepIdentity.IsEnabled = false;
         GoogleQuickButton.Visibility = GoogleHint.Visibility = ProviderDivider.Visibility = Visibility.Collapsed;
         MicrosoftQuickButton.Visibility = MicrosoftHint.Visibility = Visibility.Collapsed;
-        StepGoogle.Visibility = StepMicrosoft.Visibility = Visibility.Collapsed;
+        StepGoogle.Visibility = StepMicrosoft.Visibility = StepYahoo.Visibility = Visibility.Collapsed;
         StepPassword.Visibility = Visibility.Visible;
         PrimaryButton.Content = L.T("Sign in");
         PrimaryButton.IsEnabled = true;
@@ -495,7 +549,8 @@ public partial class AccountSetupWindow : Window
     /// <param name="smtpLogin">The outgoing sign-in (null: the server takes mail without one).</param>
     private async Task<bool> TestAsync(DiscoveredSettings s, MailLogin login, MailLogin? smtpLogin, CancellationToken ct)
     {
-        var auth = login.AccessToken is null ? AuthKind.Password : _step == Step.Microsoft ? AuthKind.MicrosoftOAuth : AuthKind.GoogleOAuth;
+        var auth = login.AccessToken is null ? AuthKind.Password
+            : _step switch { Step.Microsoft => AuthKind.MicrosoftOAuth, Step.Yahoo => AuthKind.YahooOAuth, _ => AuthKind.GoogleOAuth };
         _sendingBlocked = false;
         SetBusy(true, L.T("Signing in…"));
         // What the server said, for the log when the test fails (passwords and tokens blanked out by MailKit).
@@ -602,7 +657,7 @@ public partial class AccountSetupWindow : Window
         _step = Step.Done;
         Added = true;
         HideError();
-        StepIdentity.Visibility = StepGoogle.Visibility = StepMicrosoft.Visibility = StepPassword.Visibility = Visibility.Collapsed;
+        StepIdentity.Visibility = StepGoogle.Visibility = StepMicrosoft.Visibility = StepYahoo.Visibility = StepPassword.Visibility = Visibility.Collapsed;
         StepDone.Visibility = Visibility.Visible;
         DoneText.Text = text;
         Subtitle.Text = L.T("All set.");

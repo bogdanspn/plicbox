@@ -1,6 +1,4 @@
 {
-  "Also end Plicbox's access at Google": "Terminar también el acceso de Plicbox en Google",
-  "Google couldn't be reached": "No se pudo contactar con Google",
   "It was sent": "Se envió",
   "Plicbox is your default mail app": "Plicbox es tu aplicación de correo predeterminada",
   "Email addresses clicked in other programs start a message here.": "Las direcciones de correo en las que haces clic en otros programas abren aquí un mensaje.",
@@ -832,7 +830,7 @@
   "Microsoft didn't give Plicbox access. For a work or school account, your organization may have to approve Plicbox first.": "Microsoft no dio acceso a Plicbox. En una cuenta profesional o educativa, puede que tu organización tenga que aprobar Plicbox primero.",
   "Microsoft sign-in for {0} has expired or was revoked. Right-click the account and choose \"Sign in again\".": "El inicio de sesión de Microsoft para {0} caducó o se revocó. Haz clic derecho en la cuenta y elige \"Volver a iniciar sesión\".",
   "Microsoft sign-in isn't available in this build.": "El inicio de sesión de Microsoft no está disponible en esta compilación.",
-  "On {0}'s Account Security page, create an app password and paste it here.": "En la página de seguridad de la cuenta de {0}, crea una contraseña de aplicación y pégala aquí.",
+  "On {0}'s Account Security page, under \"External connections\", choose \"Create app password\" and paste it here. No such section? {0} doesn't offer it to this account yet: keep signing in to {0} in the same browser (not a private window) for a few days, then look again.": "En la página de seguridad de la cuenta de {0}, en «External connections», elige «Create app password» y pega la contraseña aquí. ¿No aparece esa sección? {0} aún no lo ofrece para esta cuenta: sigue iniciando sesión en {0} con el mismo navegador (no en una ventana privada) durante unos días y vuelve a mirar.",
   "Outlook.com, Hotmail and Microsoft 365": "Outlook.com, Hotmail y Microsoft 365",
   "Plicbox couldn't start": "Plicbox no pudo iniciarse",
   "Plicbox deletes its local copy and the saved sign-in. Nothing is deleted on the server.": "Plicbox elimina su copia local y el inicio de sesión guardado. No se elimina nada en el servidor.",
@@ -1679,5 +1677,21 @@
   "Move mail with these subjects to…": "Mover el correo con estos asuntos a…",
   "{0}, {1} and {2} more": "{0}, {1} y {2} más",
   "{0} subjects": "{0} asuntos",
-  "Move mail with these subjects to": "Mover el correo con estos asuntos a"
+  "Move mail with these subjects to": "Mover el correo con estos asuntos a",
+  "Also end Plicbox's access at {0}": "Terminar también el acceso de Plicbox en {0}",
+  "{0} couldn't be reached": "No se pudo contactar con {0}",
+  "Yahoo didn't give Plicbox access.": "Yahoo no dio acceso a Plicbox.",
+  "Yahoo turned down the sign-in: {0}": "Yahoo rechazó el inicio de sesión: {0}",
+  "Yahoo's answer didn't match this sign-in. Please try again.": "La respuesta de Yahoo no coincidía con este inicio de sesión. Vuelve a intentarlo.",
+  "Yahoo didn't grant offline access. Please try again.": "Yahoo no concedió el acceso sin conexión. Vuelve a intentarlo.",
+  "Yahoo didn't confirm the account's email address.": "Yahoo no confirmó la dirección de correo de la cuenta.",
+  "Sign in to Yahoo again for {0}.": "Vuelve a iniciar sesión en Yahoo para {0}.",
+  "Yahoo sign-in for {0} has expired or was revoked. Right-click the account and choose \"Sign in again\".": "El inicio de sesión de Yahoo para {0} caducó o se revocó. Haz clic derecho en la cuenta y elige \"Volver a iniciar sesión\".",
+  "Yahoo sign-in isn't available in this build.": "El inicio de sesión de Yahoo no está disponible en esta compilación.",
+  "The account is removed from Plicbox, but Yahoo still lists Plicbox's access. You can end it on Yahoo's Account Security page, under Sign in with Yahoo.": "La cuenta se ha quitado de Plicbox, pero Yahoo todavía muestra el acceso de Plicbox. Puedes terminarlo en la página de seguridad de la cuenta de Yahoo, en «Sign in with Yahoo».",
+  "{0} uses Yahoo.": "{0} usa Yahoo.",
+  "Plicbox opens your browser so you sign in with Yahoo directly. Your password never passes through Plicbox.": "Plicbox abre tu navegador para que inicies sesión directamente con Yahoo. Tu contraseña nunca pasa por Plicbox.",
+  "Sign in with Yahoo.": "Inicia sesión con Yahoo.",
+  "Sign in with Yahoo": "Iniciar sesión con Yahoo",
+  "You signed in to Yahoo as {0}, not {1}. Try again and pick the right account.": "Iniciaste sesión en Yahoo como {0}, no como {1}. Vuelve a intentarlo y elige la cuenta correcta."
 }

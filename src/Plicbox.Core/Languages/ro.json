@@ -1,6 +1,4 @@
 {
-  "Also end Plicbox's access at Google": "Încheie și accesul Plicbox la Google",
-  "Google couldn't be reached": "Google nu a putut fi contactat",
   "It was sent": "A fost trimis",
   "Plicbox is your default mail app": "Plicbox este aplicația ta de e-mail implicită",
   "Email addresses clicked in other programs start a message here.": "Adresele de e-mail pe care dai clic în alte programe deschid un mesaj aici.",
@@ -832,7 +830,7 @@
   "Microsoft didn't give Plicbox access. For a work or school account, your organization may have to approve Plicbox first.": "Microsoft nu a dat acces lui Plicbox. Pentru un cont de serviciu sau de școală, organizația ta ar putea fi nevoită să aprobe mai întâi Plicbox.",
   "Microsoft sign-in for {0} has expired or was revoked. Right-click the account and choose \"Sign in again\".": "Autentificarea Microsoft pentru {0} a expirat sau a fost revocată. Fă clic dreapta pe cont și alege „Autentifică-te din nou”.",
   "Microsoft sign-in isn't available in this build.": "Autentificarea Microsoft nu este disponibilă în această versiune.",
-  "On {0}'s Account Security page, create an app password and paste it here.": "Pe pagina Securitatea contului de la {0}, creează o parolă pentru aplicații și lipește-o aici.",
+  "On {0}'s Account Security page, under \"External connections\", choose \"Create app password\" and paste it here. No such section? {0} doesn't offer it to this account yet: keep signing in to {0} in the same browser (not a private window) for a few days, then look again.": "Pe pagina Securitatea contului de la {0}, la „External connections”, alege „Create app password” și lipește parola aici. Nu vezi secțiunea? {0} nu oferă încă asta pentru acest cont: conectează-te la {0} în același browser (nu într-o fereastră privată) câteva zile, apoi uită-te din nou.",
   "Outlook.com, Hotmail and Microsoft 365": "Outlook.com, Hotmail și Microsoft 365",
   "Plicbox couldn't start": "Plicbox nu a putut porni",
   "Plicbox deletes its local copy and the saved sign-in. Nothing is deleted on the server.": "Plicbox își șterge copia locală și autentificarea salvată. Nimic nu se șterge de pe server.",
@@ -1679,5 +1677,21 @@
   "Move mail with these subjects to…": "Mută mesajele cu aceste subiecte în…",
   "{0}, {1} and {2} more": "{0}, {1} și încă {2}",
   "{0} subjects": "{0} subiecte",
-  "Move mail with these subjects to": "Mută mesajele cu aceste subiecte în"
+  "Move mail with these subjects to": "Mută mesajele cu aceste subiecte în",
+  "Also end Plicbox's access at {0}": "Încheie și accesul Plicbox la {0}",
+  "{0} couldn't be reached": "{0} nu a putut fi contactat",
+  "Yahoo didn't give Plicbox access.": "Yahoo nu a dat acces lui Plicbox.",
+  "Yahoo turned down the sign-in: {0}": "Yahoo a refuzat autentificarea: {0}",
+  "Yahoo's answer didn't match this sign-in. Please try again.": "Răspunsul Yahoo nu se potrivea cu această autentificare. Încearcă din nou.",
+  "Yahoo didn't grant offline access. Please try again.": "Yahoo nu a acordat acces offline. Încearcă din nou.",
+  "Yahoo didn't confirm the account's email address.": "Yahoo nu a confirmat adresa de e-mail a contului.",
+  "Sign in to Yahoo again for {0}.": "Autentifică-te din nou la Yahoo pentru {0}.",
+  "Yahoo sign-in for {0} has expired or was revoked. Right-click the account and choose \"Sign in again\".": "Autentificarea Yahoo pentru {0} a expirat sau a fost revocată. Fă clic dreapta pe cont și alege „Autentifică-te din nou”.",
+  "Yahoo sign-in isn't available in this build.": "Autentificarea Yahoo nu este disponibilă în această versiune.",
+  "The account is removed from Plicbox, but Yahoo still lists Plicbox's access. You can end it on Yahoo's Account Security page, under Sign in with Yahoo.": "Contul a fost șters din Plicbox, dar Yahoo mai afișează accesul Plicbox. Îl poți încheia pe pagina Securitatea contului de la Yahoo, la „Sign in with Yahoo”.",
+  "{0} uses Yahoo.": "{0} folosește Yahoo.",
+  "Plicbox opens your browser so you sign in with Yahoo directly. Your password never passes through Plicbox.": "Plicbox deschide browserul ca să te autentifici direct la Yahoo. Parola ta nu trece niciodată prin Plicbox.",
+  "Sign in with Yahoo.": "Autentifică-te cu Yahoo.",
+  "Sign in with Yahoo": "Autentifică-te cu Yahoo",
+  "You signed in to Yahoo as {0}, not {1}. Try again and pick the right account.": "Te-ai autentificat la Yahoo ca {0}, nu ca {1}. Încearcă din nou și alege contul potrivit."
 }

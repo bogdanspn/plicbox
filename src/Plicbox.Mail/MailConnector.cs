@@ -13,7 +13,7 @@ public sealed record ServerEndpoint(string Host, int Port, TlsMode Security = Tl
 public sealed record MailLogin(string Username, string? Password = null, string? AccessToken = null);
 
 /// <summary>Opens authenticated IMAP/SMTP connections. TLS is always required; certificates are validated by MailKit.</summary>
-public sealed class MailConnector(ICredentialStore credentials, GoogleAuth? google = null, MicrosoftAuth? microsoft = null)
+public sealed class MailConnector(ICredentialStore credentials, GoogleAuth? google = null, MicrosoftAuth? microsoft = null, YahooAuth? yahoo = null)
 {
     private const int TimeoutMs = 60_000;
 
@@ -74,8 +74,14 @@ public sealed class MailConnector(ICredentialStore credentials, GoogleAuth? goog
 
     private static Task AuthenticateAsync(IMailService client, MailLogin login, CancellationToken ct) =>
         login.AccessToken is { } token
-            ? client.AuthenticateAsync(new SaslMechanismOAuth2(login.Username, token), ct)
+            ? client.AuthenticateAsync(OAuthMechanism(client.AuthenticationMechanisms, login.Username, token), ct)
             : client.AuthenticateAsync(login.Username, login.Password ?? "", ct);
+
+    /// <summary>XOAUTH2 (Google, Microsoft, and Yahoo too), or the standard OAUTHBEARER for a server that only offers that.</summary>
+    internal static SaslMechanism OAuthMechanism(ICollection<string> offered, string username, string token) =>
+        !offered.Contains("XOAUTH2") && offered.Contains("OAUTHBEARER")
+            ? new SaslMechanismOAuthBearer(username, token)
+            : new SaslMechanismOAuth2(username, token);
 
     public static SecureSocketOptions SecurityFor(ServerEndpoint server) => server.Security switch
     {
@@ -88,19 +94,26 @@ public sealed class MailConnector(ICredentialStore credentials, GoogleAuth? goog
     public static SecureSocketOptions SecurityFor(int port) =>
         (port % 1000) is 993 or 465 ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls; // 3993/3465: local test servers
 
-    /// <summary>Ends Plicbox's access at the account's provider (Google; Microsoft offers no way to). False when it couldn't.</summary>
-    public async Task<bool> EndAccessAsync(Account a) =>
-        a.Auth == AuthKind.GoogleOAuth && google is not null && await google.EndAccessAsync(a.Id, a.Email);
+    /// <summary>Ends Plicbox's access at the account's provider (Google, Yahoo; Microsoft offers no way to). False when it couldn't.</summary>
+    public async Task<bool> EndAccessAsync(Account a) => a.Auth switch
+    {
+        AuthKind.GoogleOAuth => google is not null && await google.EndAccessAsync(a.Id, a.Email),
+        AuthKind.YahooOAuth => yahoo is not null && await yahoo.EndAccessAsync(a.Id),
+        _ => false,
+    };
 
     private async Task<MailLogin> LoginForAsync(Account a, CancellationToken ct)
     {
-        if (a.Auth is AuthKind.GoogleOAuth or AuthKind.MicrosoftOAuth)
+        if (a.Auth is AuthKind.GoogleOAuth or AuthKind.MicrosoftOAuth or AuthKind.YahooOAuth)
         {
             try
             {
-                var token = a.Auth == AuthKind.GoogleOAuth
-                    ? await (google ?? throw new AuthenticationException(L.T("Google sign-in isn't available in this build."))).GetAccessTokenAsync(a.Id, a.Email, ct)
-                    : await (microsoft ?? throw new AuthenticationException(L.T("Microsoft sign-in isn't available in this build."))).GetAccessTokenAsync(a.Id, a.Email, ct);
+                var token = a.Auth switch
+                {
+                    AuthKind.GoogleOAuth => await (google ?? throw new AuthenticationException(L.T("Google sign-in isn't available in this build."))).GetAccessTokenAsync(a.Id, a.Email, ct),
+                    AuthKind.MicrosoftOAuth => await (microsoft ?? throw new AuthenticationException(L.T("Microsoft sign-in isn't available in this build."))).GetAccessTokenAsync(a.Id, a.Email, ct),
+                    _ => await (yahoo ?? throw new AuthenticationException(L.T("Yahoo sign-in isn't available in this build."))).GetAccessTokenAsync(a.Id, a.Email, ct),
+                };
                 return new MailLogin(a.Username, AccessToken: token);
             }
             catch (SignInRequiredException ex)

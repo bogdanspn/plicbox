@@ -370,8 +370,9 @@ public sealed partial class AccountsViewModel : ObservableObject
     private async Task Remove()
     {
         if (Selected is not { } editor) return;
-        if (_dialogs.ConfirmRemoveAccount(editor.Email, editor.Original.Auth == AuthKind.GoogleOAuth) is not { } endAccess) return;
-        if (!await _engine.RemoveAccountAsync(editor.Id, endAccess)) _dialogs.AccessNotEnded();
+        var endsAt = editor.Original.Auth switch { AuthKind.GoogleOAuth => "Google", AuthKind.YahooOAuth => "Yahoo", _ => null };
+        if (_dialogs.ConfirmRemoveAccount(editor.Email, endsAt) is not { } endAccess) return;
+        if (!await _engine.RemoveAccountAsync(editor.Id, endAccess) && endsAt is not null) _dialogs.AccessNotEnded(endsAt);
         var index = Editors.IndexOf(editor);
         Editors.Remove(editor);
         if (editor.IsDefault && Editors.Count > 0) Editors[0].IsDefault = true;

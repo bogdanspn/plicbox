@@ -1957,9 +1957,9 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task RemoveAccount(SidebarNode? node)
     {
         if (node is not { AccountId: > 0 }) return;
-        var google = _accountsById.GetValueOrDefault(node.AccountId)?.Auth == AuthKind.GoogleOAuth;
-        if (_dialogs.ConfirmRemoveAccount(node.Title, google) is not { } endAccess) return;
-        if (!await _engine.RemoveAccountAsync(node.AccountId, endAccess)) _dialogs.AccessNotEnded();
+        var endsAt = _accountsById.GetValueOrDefault(node.AccountId)?.Auth switch { AuthKind.GoogleOAuth => "Google", AuthKind.YahooOAuth => "Yahoo", _ => null };
+        if (_dialogs.ConfirmRemoveAccount(node.Title, endsAt) is not { } endAccess) return;
+        if (!await _engine.RemoveAccountAsync(node.AccountId, endAccess) && endsAt is not null) _dialogs.AccessNotEnded(endsAt);
         SelectedMessage = null;
         await LoadAsync();
     }

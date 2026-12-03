@@ -102,6 +102,10 @@ public sealed class Dialogs(IServiceProvider services)
                     var microsoft = await services.GetRequiredService<MicrosoftAuth>().SignInAsync(account.Email, CancellationToken.None);
                     (secret, email) = (microsoft.AccountKey, microsoft.Email);
                     break;
+                case AuthKind.YahooOAuth:
+                    var yahoo = await services.GetRequiredService<YahooAuth>().SignInAsync(account.Email, CancellationToken.None);
+                    (secret, email) = (yahoo.TokenJson, yahoo.Email);
+                    break;
                 default:
                     (secret, email) = (AskPassword(account.Email), account.Email);
                     break;
@@ -239,18 +243,20 @@ public sealed class Dialogs(IServiceProvider services)
         MessageDialog.Ask(null, title, message, action, L.T("Cancel"), kind);
 
     /// <summary>Asks before removing an account: null when it stays, otherwise whether to also end Plicbox's access at Google.</summary>
-    public bool? ConfirmRemoveAccount(string name, bool google)
+    /// <param name="provider">Google or Yahoo, whose access can be ended from here too; null for any other account.</param>
+    public bool? ConfirmRemoveAccount(string name, string? provider)
     {
         var title = L.F("Remove {0}?", name);
         var text = L.T("Plicbox deletes its local copy and the saved sign-in. Nothing is deleted on the server.");
-        if (!google) return Confirm(title, text, L.T("Remove"), DialogKind.Danger) ? false : null;
-        return MessageDialog.AskWithOption(title, text, L.T("Remove"), L.T("Also end Plicbox's access at Google"),
+        if (provider is null) return Confirm(title, text, L.T("Remove"), DialogKind.Danger) ? false : null;
+        return MessageDialog.AskWithOption(title, text, L.T("Remove"), L.F("Also end Plicbox's access at {0}", provider),
             L.T("Signs this account out of Plicbox on your other computers too."), DialogKind.Danger);
     }
 
-    /// <summary>The account is gone from here, but Google couldn't be told.</summary>
-    public void AccessNotEnded() => Info(L.T("Google couldn't be reached"),
-        L.T("The account is removed from Plicbox, but Google still lists Plicbox's access. You can end it at myaccount.google.com/connections."));
+    /// <summary>The account is gone from here, but Google or Yahoo couldn't be told.</summary>
+    public void AccessNotEnded(string provider) => Info(L.F("{0} couldn't be reached", provider), provider == "Yahoo"
+        ? L.T("The account is removed from Plicbox, but Yahoo still lists Plicbox's access. You can end it on Yahoo's Account Security page, under Sign in with Yahoo.")
+        : L.T("The account is removed from Plicbox, but Google still lists Plicbox's access. You can end it at myaccount.google.com/connections."));
 
     public void Error(string message) =>
         MessageDialog.Show(null, L.T("Something didn't work"), message, DialogKind.Warning);

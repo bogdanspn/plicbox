@@ -3,7 +3,7 @@ namespace Plicbox.Core;
 // Stored as numbers: new kinds go at the end.
 public enum ProviderKind { Imap, Gmail, ICloud, Yahoo, Microsoft }
 
-public enum AuthKind { Password, GoogleOAuth, MicrosoftOAuth }
+public enum AuthKind { Password, GoogleOAuth, MicrosoftOAuth, YahooOAuth }
 
 /// <summary>Outbox is kept on this computer only (mail waiting to go out); every other role is a server folder's.</summary>
 public enum FolderRole { Other, Inbox, Sent, Drafts, Trash, Junk, Archive, All, Snoozed, Outbox }

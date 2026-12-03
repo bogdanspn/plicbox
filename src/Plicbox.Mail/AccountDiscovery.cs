@@ -319,12 +319,12 @@ public sealed class AccountDiscovery(HttpClient http, ILogger<AccountDiscovery> 
         if (h.EndsWith(".mail.me.com", StringComparison.Ordinal))
             return new("Apple", true, L.T("At account.apple.com: Sign-In and Security > App-Specific Passwords. It needs two-factor authentication."),
                 "https://account.apple.com/");
+        // Yahoo and AOL (same sign-in system) only offer app passwords to accounts they trust: a new account, or one first
+        // used from this browser, has no External connections section until it has signed in there for several days.
         if (h.EndsWith(".yahoo.com", StringComparison.Ordinal))
-            return new("Yahoo", true, L.F("On {0}'s Account Security page, create an app password and paste it here.", "Yahoo"),
-                "https://login.yahoo.com/account/security");
+            return new("Yahoo", true, YahooStyleSteps("Yahoo"), "https://login.yahoo.com/account/security");
         if (h.EndsWith(".aol.com", StringComparison.Ordinal))
-            return new("AOL", true, L.F("On {0}'s Account Security page, create an app password and paste it here.", "AOL"),
-                "https://login.aol.com/account/security");
+            return new("AOL", true, YahooStyleSteps("AOL"), "https://login.aol.com/account/security");
         if (h.EndsWith(".fastmail.com", StringComparison.Ordinal))
             return new("Fastmail", true, L.T("In Fastmail: Settings > Privacy & Security > Manage app passwords and access > New app password."),
                 "https://app.fastmail.com/settings/security");
@@ -341,6 +341,10 @@ public sealed class AccountDiscovery(HttpClient http, ILogger<AccountDiscovery> 
                 $"https://accounts.{zoho.Groups[1].Value}/home#security/app_password");
         return null;
     }
+
+    private static string YahooStyleSteps(string name) => L.F(
+        "On {0}'s Account Security page, under \"External connections\", choose \"Create app password\" and paste it here. No such section? {0} doesn't offer it to this account yet: keep signing in to {0} in the same browser (not a private window) for a few days, then look again.",
+        name);
 
     /// <summary>
     /// The usual shared-hosting snag: the server's certificate is valid, just issued to the host's own name

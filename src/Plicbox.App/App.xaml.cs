@@ -186,6 +186,7 @@ public partial class App : Application
         builder.Services.AddSingleton<ICredentialStore>(new WindowsCredentialStore(demo ? "Plicbox-demo/account/" : "Plicbox/account/",
             formerPrefix: demo ? null : "Mailroom/account/")); // sign-ins saved before the rename
         builder.Services.AddSingleton(sp => new GoogleAuth(sp.GetRequiredService<ICredentialStore>(), GoogleAuth.DefaultClientFilePath));
+        builder.Services.AddSingleton(sp => new YahooAuth(sp.GetRequiredService<ICredentialStore>()));
         builder.Services.AddSingleton(sp => new MicrosoftAuth(sp.GetRequiredService<ICredentialStore>(),
             sandbox is null ? MicrosoftAuth.DefaultCacheFilePath : Path.Combine(DataDir, sandbox, "microsoft-tokens.bin")));
         builder.Services.AddSingleton<MailConnector>();
@@ -245,6 +246,12 @@ public partial class App : Application
         try
         {
             _host.Services.GetRequiredService<Database>().Migrate();
+            if (Args.Contains("--try-yahoo-signin"))
+            {
+                await TryYahooSignInAsync(_host.Services.GetRequiredService<YahooAuth>());
+                Shutdown();
+                return;
+            }
             if (demo)
             {
                 await _host.Services.GetRequiredService<DemoData>().SeedAsync();
@@ -414,6 +421,26 @@ public partial class App : Application
     }
 
     /// <summary>Waits (off the UI thread) for another launch to ask this instance to show itself.</summary>
+    /// <summary>
+    /// Dev aid until Yahoo approves mail access: runs "Sign in with Yahoo" on its own (browser, the website's
+    /// signin/yahoo.html, back to this PC) and says who signed in. Nothing is saved.
+    /// </summary>
+    private static async Task TryYahooSignInAsync(YahooAuth yahoo)
+    {
+        try
+        {
+            var result = await yahoo.SignInAsync(null, CancellationToken.None);
+            Log.Information("Yahoo sign-in test: signed in as {Email} ({Name})", result.Email, result.Name);
+            MessageBox.Show($"Signed in to Yahoo as {result.Email} ({result.Name ?? "no name"}).\n\nScope asked for: {YahooAuth.Scope}",
+                "Yahoo sign-in test", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Yahoo sign-in test failed");
+            MessageBox.Show(ex.ToString(), "Yahoo sign-in test failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void ListenForSecondLaunch(MainWindow window)
     {
         var signal = _showSignal!;

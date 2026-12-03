@@ -76,7 +76,7 @@ public sealed class MailEngine(
         return id;
     }
 
-    /// <param name="endAccess">Also end Plicbox's access at Google.</param>
+    /// <param name="endAccess">Also end Plicbox's access at Google or Yahoo.</param>
     /// <returns>False when that was asked for and didn't work (the account is removed all the same).</returns>
     public async Task<bool> RemoveAccountAsync(long accountId, bool endAccess = false, CancellationToken ct = default)
     {
