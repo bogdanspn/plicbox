@@ -25,7 +25,7 @@
 
 <main class="wrap doc">
   <h1>Privacy policy</h1>
-  <p class="date">Effective 10 November 2026, updated 24 November 2026</p>
+  <p class="date">Effective 10 November 2026, updated 3 December 2026</p>
 
   <p class="lead"><strong>The short version:</strong> Plicbox is a desktop app that talks straight to your mail provider. There is no Plicbox server.
   Your mail, calendar, contacts, tasks, passwords and sign-in tokens stay on your PC and are never sent to the developer
@@ -84,6 +84,28 @@
     <li>No person reads it. It stays on your PC.</li>
   </ul>
 
+  <h2>Yahoo account data</h2>
+  <p>When you add a Yahoo Mail account with <em>Sign in with Yahoo</em>, you sign in on Yahoo's own page in your browser. Plicbox asks
+  Yahoo for the following access, and uses it only between your PC and Yahoo's servers directly:</p>
+  <table>
+    <thead><tr><th>Access</th><th>What Plicbox does with it</th></tr></thead>
+    <tbody>
+      <tr><td>Yahoo Mail<br><code>mail-w</code></td>
+        <td>Downloads your mail so you can read and search it, sends the mail you write, and keeps read, flagged, moved and deleted
+        messages in step with Yahoo Mail (IMAP and SMTP).</td></tr>
+      <tr><td>Basic profile<br><code>openid email profile</code></td>
+        <td>Identifies which account you signed in to and shows your name on it.</td></tr>
+    </tbody>
+  </table>
+  <p>Yahoo only returns a sign-in to a web address, so it sends your browser to
+  <code>plicbox.bogdanrosu.net/signin/yahoo.html</code>, a page that passes the sign-in straight on to Plicbox on your PC. The page
+  stores nothing and sends nothing anywhere else. The web server's standard access log may record that address, but the one-time code
+  in it expires within minutes and can't be used without a key that never leaves your PC. Until Yahoo has approved Plicbox's mail
+  access, Yahoo accounts are added with an app password instead, as with any other provider.</p>
+  <p>As with Google, Yahoo user data is used only for the features above, is never sent to the developer or to any third party,
+  is never sold, and is never used for advertising, profiling or training AI or machine-learning models. No person reads it.
+  It stays on your PC.</p>
+
   <h2>Microsoft and other accounts</h2>
   <p>For Outlook.com and Microsoft 365 accounts, you sign in on Microsoft's page. Plicbox only asks for access to your mailbox over IMAP
   and to send mail over SMTP. For any other provider, Plicbox connects to that provider's mail servers with the details you enter.
@@ -117,10 +139,11 @@
 
   <h2>Your control</h2>
   <ul>
-    <li><strong>Remove an account</strong> in Plicbox to delete its local mail and its stored password or token. For a Google account you can
-      end Plicbox's access at Google at the same time.</li>
-    <li><strong>Revoke access</strong> at any time at <a href="https://myaccount.google.com/permissions">your Google Account permissions</a>
-      or <a href="https://account.live.com/consent/Manage">your Microsoft account consents</a>.</li>
+    <li><strong>Remove an account</strong> in Plicbox to delete its local mail and its stored password or token. For a Google or Yahoo account
+      you can end Plicbox's access there at the same time.</li>
+    <li><strong>Revoke access</strong> at any time at <a href="https://myaccount.google.com/permissions">your Google Account permissions</a>,
+      <a href="https://account.live.com/consent/Manage">your Microsoft account consents</a>
+      or <a href="https://login.yahoo.com/account/security">your Yahoo Account Security page</a> (under <em>Sign in with Yahoo</em>).</li>
     <li><strong>Delete everything:</strong> uninstall Plicbox and delete the folder <code>%LOCALAPPDATA%\Plicbox</code>.</li>
   </ul>
   <p>Because we don't hold any of your data, there's nothing for us to export or delete on our side.</p>
