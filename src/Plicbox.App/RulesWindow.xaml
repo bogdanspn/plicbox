@@ -56,8 +56,8 @@
 
             <!-- Rules, in the order they run -->
             <Grid Background="{DynamicResource ChromeBrush}">
-                <ListBox ItemsSource="{Binding Rules}" SelectedItem="{Binding Selected}" ItemContainerStyle="{StaticResource PaneListItem}" Padding="0,8" BorderThickness="0,0,1,0"
-                         BorderBrush="{DynamicResource DividerBrush}" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox ItemsSource="{Binding Rules}" SelectedItem="{Binding Selected}" Style="{StaticResource PaneList}"
+                         Background="Transparent">
                     <ListBox.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:RuleEditor}">
                             <Grid>

@@ -67,7 +67,7 @@
 
         <!-- Pages -->
         <Border DockPanel.Dock="Left" Width="210" Background="{DynamicResource ChromeBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0">
-            <StackPanel Margin="0,8,0,0">
+            <StackPanel>
                 <RadioButton x:Name="NavGeneral" Style="{StaticResource NavItem}" Tag="&#xE713;" Content="{local:T 'General'}" IsChecked="True" Checked="Nav_Checked" />
                 <RadioButton x:Name="NavAppearance" Style="{StaticResource NavItem}" Tag="&#xE790;" Content="{local:T 'Appearance'}" Checked="Nav_Checked" />
                 <RadioButton x:Name="NavMail" Style="{StaticResource NavItem}" Tag="&#xE715;" Content="{local:T 'Mail'}" Checked="Nav_Checked" />

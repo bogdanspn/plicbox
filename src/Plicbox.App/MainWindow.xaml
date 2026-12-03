@@ -64,7 +64,7 @@
     <Grid x:Name="Root">
         <Grid.RowDefinitions>
             <RowDefinition Height="38" />
-            <RowDefinition Height="52" />
+            <RowDefinition Height="{StaticResource ToolbarRowHeight}" />
             <RowDefinition />
         </Grid.RowDefinitions>
 
@@ -125,7 +125,7 @@
         <!-- ═══ Toolbar: New, Refresh and sync status on the left, message actions on the right ═══
              Snooze and Quick Actions live in ⋯; as the window narrows, more actions fold into it (see FitToolbar), least important first. -->
         <Border x:Name="ToolbarLine" Grid.Row="1" BorderBrush="{DynamicResource ToolbarLineBrush}" BorderThickness="0,0,0,1" />
-        <DockPanel x:Name="ToolbarRow" Grid.Row="1" Margin="12,0,16,0" LastChildFill="True">
+        <DockPanel x:Name="ToolbarRow" Grid.Row="1" Margin="{StaticResource ToolbarRowMargin}" LastChildFill="True">
             <StackPanel x:Name="LeftTools" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Height="{StaticResource ToolbarItemHeight}">
                 <Button x:Name="MailNewButton" Style="{StaticResource AccentButton}" Tag="&#xE710;" Content="{local:T 'New'}" Click="MailNew_Click" Padding="12,6"
                         ToolTip="{local:T 'New mail (Ctrl+N). The arrow has everything else'}" />

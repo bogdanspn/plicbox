@@ -42,6 +42,10 @@
         <!-- One height for everything on a module's toolbar (New, the buttons, their ▾ halves, the search box), so their
              hover backgrounds line up. The groups set it and the buttons stretch to fill it. -->
         <sys:Double x:Key="ToolbarItemHeight">32</sys:Double>
+        <!-- The toolbar row under the title bar: no space above the items, 10 below them plus the 1px line, so the
+             toolbar sits right under the title bar. Row height = item height + bottom margin. -->
+        <GridLength x:Key="ToolbarRowHeight">43</GridLength>
+        <Thickness x:Key="ToolbarRowMargin">12,0,16,11</Thickness>
 
         <Style x:Key="ToolbarButton" TargetType="Button">
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
@@ -698,6 +702,26 @@
                                 <Setter TargetName="Content" Property="TextElement.Foreground" Value="{DynamicResource LinkBrush}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- The list down the left of Accounts and Rules: its rows run right up to the toolbar's line and the window's
+             edge. The classic list template (what a style based on the theme's gets) keeps 1 px inside its border. -->
+        <Style x:Key="PaneList" TargetType="ListBox" BasedOn="{StaticResource {x:Type ListBox}}">
+            <Setter Property="ItemContainerStyle" Value="{StaticResource PaneListItem}" />
+            <Setter Property="Padding" Value="0,0,0,8" />
+            <Setter Property="BorderThickness" Value="0,0,1,0" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBox">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                            <ScrollViewer Padding="{TemplateBinding Padding}" Focusable="False">
+                                <ItemsPresenter />
+                            </ScrollViewer>
+                        </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

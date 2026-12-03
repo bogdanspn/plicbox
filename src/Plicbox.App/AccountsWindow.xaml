@@ -67,9 +67,8 @@
             </Grid.ColumnDefinitions>
 
             <!-- Account list -->
-            <ListBox ItemsSource="{Binding Editors}" SelectedItem="{Binding Selected}" ItemContainerStyle="{StaticResource PaneListItem}" Padding="0,8" BorderThickness="0,0,1,0"
-                     BorderBrush="{DynamicResource DividerBrush}" Background="{DynamicResource ChromeBrush}"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox ItemsSource="{Binding Editors}" SelectedItem="{Binding Selected}" Style="{StaticResource PaneList}"
+                     Background="{DynamicResource ChromeBrush}">
                 <ListBox.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:AccountEditor}">
                         <Grid>
