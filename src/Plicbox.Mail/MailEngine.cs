@@ -590,7 +590,7 @@ public sealed class MailEngine(
             AccountId = folder.AccountId, FolderId = folder.Id,
             MessageId = message.MessageId, InReplyTo = message.InReplyTo,
             ThreadKey = ThreadKeys.For(message.MessageId, message.References, message.InReplyTo),
-            Subject = message.Subject ?? "", FromName = from?.Name ?? "", FromAddress = from?.Address ?? "",
+            Subject = Subjects.OneLine(message.Subject), FromName = from?.Name ?? "", FromAddress = from?.Address ?? "",
             To = string.Join(", ", message.To.Mailboxes.Select(a => string.IsNullOrWhiteSpace(a.Name) ? a.Address : a.Name)),
             Recipients = string.Join(", ", message.To.Mailboxes.Concat(message.Cc.Mailboxes).Select(a => a.ToString())),
             Date = date ?? (message.Date == default ? DateTimeOffset.Now : message.Date),

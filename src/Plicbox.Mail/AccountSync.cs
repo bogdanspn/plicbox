@@ -695,7 +695,7 @@ internal sealed class AccountSync : IAsyncDisposable
             MessageId = env?.MessageId,
             InReplyTo = env?.InReplyTo,
             ThreadKey = ThreadKeys.For(env?.MessageId, s.References, env?.InReplyTo),
-            Subject = env?.Subject ?? "",
+            Subject = Subjects.OneLine(env?.Subject),
             FromName = from?.Name ?? "",
             FromAddress = from?.Address ?? "",
             To = string.Join(", ", env?.To.Mailboxes.Select(m => string.IsNullOrWhiteSpace(m.Name) ? m.Address : m.Name) ?? []),

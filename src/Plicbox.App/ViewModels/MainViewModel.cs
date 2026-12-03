@@ -20,8 +20,10 @@ public enum MessageSortColumn { Received, From, Subject, Flag, Attachments, Read
 public enum SearchArea { All, Account, Folder }
 
 /// <summary>An attachment chip. Made in the background: its safety check may look inside a zip.</summary>
-public sealed record AttachmentItem(string FileName, string SizeText, MimePart Part)
+public sealed record AttachmentItem(string FileName, long Bytes, MimePart Part)
 {
+    /// <summary>"6 KB"; empty when the size isn't known.</summary>
+    public string SizeText => FormatSize(Bytes);
     public AttachmentAssessment Safety { get; } = AttachmentSafety.Assess(Part);
     public bool IsDanger => Safety.Risk == AttachmentRisk.Danger;
     public bool IsCaution => Safety.Risk == AttachmentRisk.Caution;
@@ -29,6 +31,14 @@ public sealed record AttachmentItem(string FileName, string SizeText, MimePart P
     public bool IsCalendar => Safety.Extension.Equals(".ics", StringComparison.OrdinalIgnoreCase) || Part.ContentType.MimeType.Equals("text/calendar", StringComparison.OrdinalIgnoreCase);
     public string ExtensionText => Safety.Extension.Length > 0 ? Safety.Extension.TrimStart('.').ToUpperInvariant() : L.T("FILE");
     public string ToolTipText => (Safety.Warning is { } w ? w + "\n\n" : "") + L.F("{0}\nClick to open, right-click to save.", FileName);
+
+    public static string FormatSize(long bytes) => bytes switch
+    {
+        < 0 => "",
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:0} KB",
+        _ => $"{bytes / (1024.0 * 1024):0.0} MB",
+    };
 }
 
 public sealed partial class MainViewModel : ObservableObject

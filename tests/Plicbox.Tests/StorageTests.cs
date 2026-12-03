@@ -411,6 +411,45 @@ public sealed class StorageTests : IDisposable
         Assert.Equal(4801, await messages.UpsertAsync(Msg(inbox, 4, "after")));
     }
 
+    [Theory]
+    [InlineData("\r\n\r\n\r\nYou're almost there!", "You're almost there!")]
+    [InlineData("Weekly\r\n\tdigest  for you ", "Weekly digest for you")]
+    [InlineData("Plain", "Plain")]
+    [InlineData(null, "")]
+    public void A_subject_is_kept_on_one_line(string? subject, string expected) => Assert.Equal(expected, Subjects.OneLine(subject));
+
+    [Fact]
+    public async Task Subjects_stored_with_line_breaks_go_onto_one_line()
+    {
+        void Run(Microsoft.Data.Sqlite.SqliteConnection conn, string sql)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = sql;
+            cmd.ExecuteNonQuery();
+        }
+        var path = Path.Combine(_dir, "subjects.db");
+        var added = Array.FindIndex(Migrations.All, m => m.Contains("UPDATE messages SET subject", StringComparison.Ordinal));
+        using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={path};Pooling=False"))
+        {
+            conn.Open();
+            foreach (var sql in Migrations.All[..added]) Run(conn, sql);
+            Run(conn, $"PRAGMA user_version = {added};");
+            Run(conn, """
+                INSERT INTO accounts (id, display_name, email, provider, auth, username, imap_host, imap_port, smtp_host, smtp_port, color)
+                    VALUES (1, 'T', 't@example.com', 0, 0, 't', 'imap', 993, 'smtp', 465, '#000');
+                INSERT INTO folders (id, account_id, path, name, role) VALUES (1, 1, 'INBOX', 'Inbox', 1);
+                INSERT INTO messages (id, account_id, folder_id, uid, subject, from_name, from_address, to_list, date, preview, is_read, is_flagged, has_attachments, size)
+                    VALUES (1, 1, 1, 1, char(13, 10, 13, 10) || 'Level 4' || char(13, 10, 9) || 'is almost yours ', 'n', 'a', 't', 0, '', 0, 0, 0, 0),
+                           (2, 1, 1, 2, 'Untouched  spacing', 'n', 'a', 't', 0, '', 0, 0, 0, 0);
+                """);
+        }
+        var db = new Database(path);
+        db.Migrate();
+        var messages = new MessageRepository(db);
+        Assert.Equal("Level 4 is almost yours", (await messages.GetAsync(1))!.Subject);
+        Assert.Equal("Untouched  spacing", (await messages.GetAsync(2))!.Subject); // nothing to do with line breaks: left alone
+    }
+
     [Fact]
     public async Task A_message_can_be_replaced_or_deleted_while_its_being_read()
     {

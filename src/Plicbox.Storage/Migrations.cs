@@ -330,5 +330,11 @@ internal static class Migrations
             UPDATE message_ids SET last = new.id;
         END;
         """,
+        // Subjects on one line (Subjects.OneLine does it for new mail): line breaks and tabs become spaces, runs of spaces one.
+        """
+        UPDATE messages SET subject = trim(replace(replace(replace(replace(replace(replace(replace(
+            subject, char(13), ' '), char(10), ' '), char(9), ' '), '    ', ' '), '   ', ' '), '  ', ' '), '  ', ' '))
+        WHERE subject GLOB '*[' || char(9) || char(10) || char(13) || ']*' OR subject GLOB ' *' OR subject GLOB '* ';
+        """,
     ];
 }

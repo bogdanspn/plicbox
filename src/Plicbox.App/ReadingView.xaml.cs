@@ -28,6 +28,7 @@ public partial class ReadingView : UserControl
         InitializeComponent();
         DataContextChanged += (_, e) => Attach(e.NewValue as MessageReader);
         Loaded += OnLoaded;
+        AttachmentsPopup.CustomPopupPlacementCallback = AttachmentsPopup_Place;
     }
 
     /// <summary>The message view is ready (WebView2 started).</summary>
@@ -47,6 +48,19 @@ public partial class ReadingView : UserControl
         reader.PropertyChanged += OnReaderPropertyChanged;
         ShowBody();
     }
+
+    /// <summary>
+    /// The attachments list opens under its chip, right edges lined up. The size WPF passes leaves out the list's shadow
+    /// margin, which still pushes the list in from the left, so that margin comes off once more.
+    /// </summary>
+    private System.Windows.Controls.Primitives.CustomPopupPlacement[] AttachmentsPopup_Place(Size popup, Size target, Point offset)
+    {
+        var shadow = 6 * VisualTreeHelper.GetDpi(this).DpiScaleX; // the sizes come in device pixels
+        return [new(new Point(target.Width - popup.Width - shadow, target.Height), System.Windows.Controls.Primitives.PopupPrimaryAxis.Horizontal)];
+    }
+
+    /// <summary>An attachment opened (or Save Attachments picked) from the list: the list has done its job.</summary>
+    private void AttachmentsPopup_Click(object sender, RoutedEventArgs e) => AttachmentsToggle.IsChecked = false;
 
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {

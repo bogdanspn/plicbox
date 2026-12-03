@@ -50,6 +50,21 @@ public sealed partial class MessageReader(
     public bool ShowAccount { get; set; }
 
     public ObservableCollection<AttachmentItem> Attachments { get; } = [];
+    // The compact notices row keeps one attachment as its own chip; several fold into one chip that opens the list.
+    public bool HasOneAttachment => Attachments.Count == 1;
+    public bool HasSeveralAttachments => Attachments.Count > 1;
+    public string AttachmentsSummary => L.F("{0} attachments", Attachments.Count);
+    public string AttachmentsSize => Attachments.Any(a => a.Bytes < 0) ? "" : AttachmentItem.FormatSize(Attachments.Sum(a => a.Bytes));
+    // The folded chip takes the colour of its riskiest file, so a dangerous one can't hide in the list.
+    public bool AttachmentsDanger => Attachments.Any(a => a.IsDanger);
+    public bool AttachmentsCaution => !AttachmentsDanger && Attachments.Any(a => a.IsCaution);
+
+    private void AttachmentsChanged()
+    {
+        foreach (var name in (string[])[nameof(HasOneAttachment), nameof(HasSeveralAttachments), nameof(AttachmentsSummary),
+                     nameof(AttachmentsSize), nameof(AttachmentsDanger), nameof(AttachmentsCaution)])
+            OnPropertyChanged(name);
+    }
     /// <summary>Gmail: the message's other labels (Important, Inbox, …), as chips in the header.</summary>
     public ObservableCollection<LabelChip> Labels { get; } = [];
 
@@ -172,6 +187,7 @@ public sealed partial class MessageReader(
         UnsubscribeDone = null;
         Labels.Clear();
         Attachments.Clear();
+        AttachmentsChanged();
         CurrentMime = null;
         ShownId = item?.Model.Id;
         CompactNotices = settings.Current.CompactNotices;
@@ -228,7 +244,7 @@ public sealed partial class MessageReader(
                 // Unsubscribing from spam only confirms the address is real: offered for ordinary mail only.
                 var unsubscribe = warning is { Risk: not SenderRisk.None } || inJunk ? null : UnsubscribeOption.From(mime);
                 var attachments = mime.Attachments.OfType<MimePart>()
-                    .Select(part => new AttachmentItem(part.FileName ?? L.T("attachment"), FormatSize(part), part)).ToList();
+                    .Select(part => new AttachmentItem(part.FileName ?? L.T("attachment"), SizeOf(part), part)).ToList();
                 var mine = identities?.ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
                 var from = mime.From.Mailboxes.Select(m => m.Address).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 var others = mime.To.Mailboxes.Concat(mime.Cc.Mailboxes)
@@ -248,6 +264,7 @@ public sealed partial class MessageReader(
             _ = LoadLabelsAsync(item, cts.Token);
             if (folder?.Role is not (FolderRole.Sent or FolderRole.Drafts or FolderRole.Outbox)) _ = CheckFamiliarityAsync(item, cts.Token);
             foreach (var attachment in shown.Attachments) Attachments.Add(attachment);
+            AttachmentsChanged();
             if (clock is not null)
                 log.LogInformation("PERF   message {Id} ready to show: {Ms} ms ({Kb} KB of HTML)", item.Model.Id, clock.ElapsedMilliseconds, shown.Rendered.Html.Length / 1024);
         }
@@ -472,16 +489,11 @@ public sealed partial class MessageReader(
         }
     }
 
-    private static string FormatSize(MimePart part)
+    /// <summary>About how big the file is (-1: not known).</summary>
+    private static long SizeOf(MimePart part)
     {
         // Encoded size overstates base64 content by about a third; good enough for a hint.
-        if (part.Content?.Stream is not { CanSeek: true } s) return "";
-        var bytes = part.ContentTransferEncoding == ContentEncoding.Base64 ? s.Length * 3 / 4 : s.Length;
-        return bytes switch
-        {
-            < 1024 => $"{bytes} B",
-            < 1024 * 1024 => $"{bytes / 1024.0:0} KB",
-            _ => $"{bytes / (1024.0 * 1024):0.0} MB",
-        };
+        if (part.Content?.Stream is not { CanSeek: true } s) return -1;
+        return part.ContentTransferEncoding == ContentEncoding.Base64 ? s.Length * 3 / 4 : s.Length;
     }
 }
