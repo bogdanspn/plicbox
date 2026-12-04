@@ -116,3 +116,35 @@ public sealed class TaskRepositoryTests : IDisposable
         Assert.All(all, t => Assert.True(t.IsDirty));
     }
 }
+
+public sealed class LocalTaskListTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "plicbox-tests", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+
+    [Fact]
+    public async Task This_computer_always_has_one_list_made_once_and_kept_when_renamed()
+    {
+        Directory.CreateDirectory(_dir);
+        var db = new Database(Path.Combine(_dir, "t.db"));
+        db.Migrate();
+        var engine = new Plicbox.Dav.TasksEngine(new AccountRepository(db), new TaskRepository(db), null!,
+            new JsonSettingsStore(Path.Combine(_dir, "s.json")), Microsoft.Extensions.Logging.Abstractions.NullLogger<Plicbox.Dav.TasksEngine>.Instance);
+
+        var made = await Task.WhenAll(engine.EnsureLocalListAsync(), engine.EnsureLocalListAsync()); // asked twice at once: still one
+        Assert.Equal(made[0].Id, made[1].Id);
+        Assert.Equal(("My Tasks", (long?)null), (made[0].Title, made[0].AccountId));
+
+        await engine.RenameListAsync(made[0], "Home");
+        await engine.CreateListAsync(null, "Work");
+        var again = await engine.EnsureLocalListAsync();
+        Assert.Equal((made[0].Id, "Home"), (again.Id, again.Title)); // the renamed one, not a new "My Tasks"
+        Assert.Equal(2, (await engine.GetListsAsync()).Count);
+        await engine.DisposeAsync();
+    }
+}

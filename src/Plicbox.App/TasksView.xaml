@@ -210,8 +210,8 @@
                                         <DataTrigger Binding="{Binding Name}" Value="">
                                             <Setter TargetName="Header" Property="Visibility" Value="Collapsed" />
                                         </DataTrigger>
-                                        <DataTrigger Binding="{Binding Name}" Value="Lists">
-                                            <Setter TargetName="HeaderIcon" Property="Visibility" Value="Collapsed" />
+                                        <DataTrigger Binding="{Binding Name}" Value="{local:T 'On this computer'}">
+                                            <Setter TargetName="HeaderIcon" Property="Text" Value="&#xE7F4;" />
                                         </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
@@ -239,8 +239,8 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-                <Button Grid.Row="3" Style="{StaticResource ToolbarButton}" Tag="&#xE710;" Content="{local:T 'New list'}" HorizontalAlignment="Left" Margin="12,4,0,8"
-                        Foreground="{DynamicResource LinkBrush}" Command="{Binding NewListCommand}" />
+                <Button x:Name="NewListButton" Grid.Row="3" Style="{StaticResource ToolbarButton}" Tag="&#xE710;" Content="{local:T 'New list'}" HorizontalAlignment="Left" Margin="12,4,0,8"
+                        Foreground="{DynamicResource LinkBrush}" Click="NewList_Click" />
                 <Border Grid.Row="4" Height="49" />
             </Grid>
 

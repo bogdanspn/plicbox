@@ -515,7 +515,7 @@ public partial class CalendarView : UserControl
 
         var popup = new Popup
         {
-            PlacementTarget = anchor, Placement = PlacementMode.Right, HorizontalOffset = 8, StaysOpen = false, AllowsTransparency = true,
+            PlacementTarget = anchor, Placement = PlacementMode.Relative, StaysOpen = false, AllowsTransparency = true,
             PopupAnimation = PopupAnimation.Fade,
             Child = new Border
             {
@@ -544,8 +544,29 @@ public partial class CalendarView : UserControl
         };
         popup.Closed += (_, _) => RemoveSelection();
         _quickCreate = popup;
+        PlaceInsideWindow(popup, anchor);
         popup.IsOpen = true;
         title.Focus();
+    }
+
+    /// <summary>
+    /// Beside the selection where the window has room for it (right, else left); in a column too wide for that, such as the
+    /// day view, beside the pointer. Always inside the window: a popup by itself only keeps clear of the screen's edges.
+    /// </summary>
+    private void PlaceInsideWindow(Popup popup, FrameworkElement anchor)
+    {
+        if (Window.GetWindow(this)?.Content is not FrameworkElement root || popup.Child is null) return;
+        popup.Child.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var size = popup.Child.DesiredSize;
+        var at = anchor.TranslatePoint(new Point(0, 0), root);
+        const double gap = 8;
+        // Offsets are from the selection's top left corner.
+        double Fit(double offset, double start, double length, double room) => Math.Clamp(offset, -start, Math.Max(-start, room - start - length));
+        var x = at.X + anchor.ActualWidth + gap + size.Width <= root.ActualWidth ? anchor.ActualWidth + gap
+            : at.X - gap - size.Width >= 0 ? -gap - size.Width
+            : Fit(Mouse.GetPosition(anchor).X + 16, at.X, size.Width, root.ActualWidth);
+        popup.HorizontalOffset = x;
+        popup.VerticalOffset = Fit(0, at.Y, size.Height, root.ActualHeight);
     }
 
     private DataTemplate CalendarChoiceTemplate()

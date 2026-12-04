@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Plicbox.App.Services;
@@ -301,6 +302,9 @@ public sealed partial class TasksViewModel : ObservableObject
         {
             var accounts = await _accounts.GetAllAsync();
             _accountNames = accounts.ToDictionary(a => a.Id, a => a.SidebarTitle);
+            ListPlaces = [.. accounts.Where(a => a.Auth == AuthKind.GoogleOAuth).OrderBy(a => a.SortOrder)
+                .Select(a => new Option<long?>(a.Id, a.SidebarTitle)), new Option<long?>(null, L.T("On this computer"))];
+            await _engine.EnsureLocalListAsync(); // "My Tasks" on this computer is always there
             _taskLists = (await _engine.GetListsAsync()).ToList();
             _tasks = (await _engine.GetTasksAsync()).ToList();
             _stale = false;
@@ -334,11 +338,10 @@ public sealed partial class TasksViewModel : ObservableObject
     {
         var keep = SelectedList;
         var wanted = new List<TaskListEntry>(_smart);
-        var multipleAccounts = _taskLists.Select(l => l.AccountId).Distinct().Count() > 1;
-        // Google lists first, by account (the first account's "My Tasks" on top), then lists kept only here.
+        // Google lists first, by account (the first account's "My Tasks" on top), then the lists on this computer, as in the calendar.
         foreach (var list in _taskLists.OrderBy(l => l.AccountId is null).ThenBy(l => l.AccountId).ThenBy(l => l.Id))
         {
-            var group = !multipleAccounts ? L.T("Lists") : list.AccountId is { } id ? _accountNames.GetValueOrDefault(id, "Google") : L.T("On this computer");
+            var group = list.AccountId is { } id ? _accountNames.GetValueOrDefault(id, "Google") : L.T("On this computer");
             wanted.Add(new TaskListEntry { Kind = TaskView.List, List = list, Title = list.Title, Group = group, Hint = AccountHint(list) });
         }
         // Only touch the sidebar when the lists themselves changed (keeps the selection and avoids a redraw).
@@ -354,7 +357,7 @@ public sealed partial class TasksViewModel : ObservableObject
     }
 
     private string AccountHint(TaskList list) =>
-        list.AccountId is { } id ? $"Google Tasks ({_accountNames.GetValueOrDefault(id, "")})" : L.T("Kept only in Plicbox");
+        list.AccountId is { } id ? $"Google Tasks ({_accountNames.GetValueOrDefault(id, "")})" : L.T("On this computer");
 
     private void UpdateCounts()
     {
@@ -511,7 +514,7 @@ public sealed partial class TasksViewModel : ObservableObject
         if (saved is not null) await LoadAsync();
     }
 
-    private Task<TaskList> CreateLocalListAsync() => _engine.CreateListAsync(null, L.T("Tasks"));
+    private Task<TaskList> CreateLocalListAsync() => _engine.EnsureLocalListAsync();
 
     [RelayCommand]
     private async Task ToggleComplete(TaskRow row)
@@ -777,7 +780,7 @@ public sealed partial class TasksViewModel : ObservableObject
         if (_stale) await LoadAsync();
         var target = TargetList();
         var lists = ListOptions();
-        if (lists.Count == 0) lists = [new Option<long>(0, L.T("Tasks"))]; // made when saving
+        if (lists.Count == 0) lists = [new Option<long>(0, L.T("My Tasks"))]; // made when saving
         var editor = new TaskEditor
         {
             Lists = lists, MessageRef = messageRef, EmailText = emailText, OpenEmailRequested = OpenEmailAsync,
@@ -812,13 +815,12 @@ public sealed partial class TasksViewModel : ObservableObject
 
     // ───────── lists ─────────
 
-    [RelayCommand]
-    private async Task NewList()
+    /// <summary>Where a new list can go, as for calendars: each Google account (its Google Tasks), then this computer.</summary>
+    public IReadOnlyList<Option<long?>> ListPlaces { get; private set; } = [new(null, L.T("On this computer"))];
+
+    public async Task NewListAsync(long? accountId)
     {
-        var accounts = (await _accounts.GetAllAsync()).Where(a => a.Auth == AuthKind.GoogleOAuth).ToList();
-        // In the account of the list you're in (or your first Google account).
-        var accountId = SelectedList.List?.AccountId ?? accounts.FirstOrDefault()?.Id;
-        var prompt = accountId is { } id ? L.F("Name of the new task list in {0}:", _accountNames.GetValueOrDefault(id, "Google")) : L.T("Name of the new task list:");
+        var prompt = accountId is { } id ? L.F("Name of the new task list in {0}:", _accountNames.GetValueOrDefault(id, "Google")) : L.T("Name of the new task list on this computer:");
         if (_dialogs.AskText(L.T("New list"), prompt, L.T("Create")) is not { Length: > 0 } name) return;
         TaskList? list = null;
         await Try(async () => list = await _engine.CreateListAsync(accountId, name.Trim()), L.T("Couldn't create the list"));
@@ -834,9 +836,12 @@ public sealed partial class TasksViewModel : ObservableObject
         await LoadAsync();
     }
 
+    /// <summary>Any list but the last one on this computer: like Google's "My Tasks", that one stays (it can be renamed).</summary>
+    public bool CanDeleteList(TaskListEntry entry) => entry.List is { AccountId: not null } || _taskLists.Count(l => l.AccountId is null) > 1;
+
     public async Task DeleteListAsync(TaskListEntry entry)
     {
-        if (entry.List is not { } list) return;
+        if (entry.List is not { } list || !CanDeleteList(entry)) return;
         var count = _tasks.Count(t => t.ListId == list.Id);
         var question = count == 0 ? L.F("Delete “{0}”?", list.Title)
             : count == 1 ? L.F("Delete “{0}” and its task?", list.Title)
@@ -856,6 +861,72 @@ public sealed partial class TasksViewModel : ObservableObject
                 L.T("Delete"), DialogKind.Danger)) return;
         await Try(async () => { foreach (var t in done) await _engine.DeleteAsync(t); }, L.T("Couldn't delete the completed tasks"));
         await LoadAsync();
+    }
+
+    /// <summary>Saves a list as an .ics file (a backup, or to bring into another tasks app): parents each followed by their steps.</summary>
+    public async Task ExportListAsync(TaskListEntry entry)
+    {
+        if (entry.List is not { } list) return;
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = L.T("Export tasks"), FileName = Dialogs.SafeFileName(list.Title) + ".ics", Filter = L.T("Task files") + " (*.ics)|*.ics",
+        };
+        if (dialog.ShowDialog() != true) return;
+        var inList = _tasks.Where(t => t.ListId == list.Id).ToList();
+        var ordered = inList.Where(t => !IsStep(t))
+            .OrderBy(t => t.IsCompleted).ThenBy(t => t.Position is null ? 0 : 1).ThenBy(t => t.Position, StringComparer.Ordinal)
+            .SelectMany(t => inList.Where(s => IsStep(s) && s.ParentRemoteId == t.RemoteId)
+                .OrderBy(s => s.Position is null ? 0 : 1).ThenBy(s => s.Position, StringComparer.Ordinal).Prepend(t))
+            .ToList();
+        ordered.AddRange(inList.Except(ordered)); // anything left over, so nothing is lost
+        await Try(() => File.WriteAllTextAsync(dialog.FileName, TaskFiles.Write(list.Title, ordered), new System.Text.UTF8Encoding(false)),
+            L.T("Couldn't export the tasks"));
+    }
+
+    /// <summary>
+    /// Brings tasks from a file into a list: an .ics file (from Plicbox or another tasks app) or Google Takeout's Tasks.json. A file
+    /// with several lists (Takeout) brings each into the list of the same name next to this one, made if it isn't there yet.
+    /// </summary>
+    public async Task ImportTasksAsync(TaskListEntry entry)
+    {
+        if (entry.List is not { } target) return;
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = L.F("Import tasks into “{0}”", target.Title), Filter = L.T("Task files") + " (*.ics;*.json)|*.ics;*.json",
+        };
+        if (dialog.ShowDialog() != true) return;
+        await Try(async () =>
+        {
+            var lists = TaskFiles.Read(await File.ReadAllTextAsync(dialog.FileName)).Where(l => l.Tasks.Count > 0).ToList();
+            if (lists.Count == 0)
+            {
+                _dialogs.Info(L.T("Nothing to import"), L.T("That file has no tasks in it."));
+                return;
+            }
+            var added = 0;
+            var into = new HashSet<string>();
+            foreach (var file in lists)
+            {
+                var list = target;
+                if (lists.Count > 1 && !string.Equals(file.Title?.Trim(), target.Title, StringComparison.CurrentCultureIgnoreCase))
+                {
+                    var title = string.IsNullOrWhiteSpace(file.Title) ? L.T("Imported tasks") : file.Title.Trim();
+                    list = (await _engine.GetListsAsync()).FirstOrDefault(l => l.AccountId == target.AccountId
+                               && string.Equals(l.Title, title, StringComparison.CurrentCultureIgnoreCase))
+                           ?? await _engine.CreateListAsync(target.AccountId, title);
+                }
+                var count = await _engine.ImportAsync(list.Id, file.Tasks);
+                added += count;
+                if (count > 0) into.Add(list.Title);
+            }
+            await LoadAsync();
+            var text = added == 0 && lists.Count > 1 ? L.T("The tasks in that file are all in Plicbox already.")
+                : added == 0 ? L.F("The tasks in that file are all in “{0}” already.", target.Title)
+                : into.Count > 1 ? L.F("{0} tasks were added to {1} lists.", added, into.Count)
+                : added == 1 ? L.F("1 task was added to “{0}”.", into.Single())
+                : L.F("{0} tasks were added to “{1}”.", added, into.Single());
+            _dialogs.Info(L.T("Tasks imported"), text);
+        }, L.T("Couldn't import the tasks"));
     }
 
     public bool HasCompleted(TaskListEntry entry) => _tasks.Any(t => t.IsCompleted && (entry.List is null || t.ListId == entry.List.Id));

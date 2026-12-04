@@ -123,7 +123,7 @@ public partial class TasksView : UserControl
         var targets = _vm.MoveTargets(row).ToList();
         var move = Item(L.T("Move to"), "", () => { }, targets.Count > 0);
         foreach (var target in targets)
-            move.Items.Add(Item(target.Group.Length == 0 || target.Group == L.T("Lists") ? target.Title : $"{target.Title} ({target.Group})", "", () => _ = _vm.MoveRowAsync(row, target.List!.Id)));
+            move.Items.Add(Item(TargetLabel(target), "", () => _ = _vm.MoveRowAsync(row, target.List!.Id)));
         menu.Items.Add(move);
         if (row.HasEmail) menu.Items.Add(Item(L.T("Open Email"), "", () => _ = _vm.OpenRowEmailAsync(row)));
         menu.Items.Add(new Separator());
@@ -149,7 +149,7 @@ public partial class TasksView : UserControl
         if (_vm.Selected is not { } row) return;
         var menu = new ContextMenu { PlacementTarget = MoveButton, Placement = PlacementMode.Bottom };
         foreach (var target in _vm.MoveTargets(row))
-            menu.Items.Add(Item(target.Group.Length == 0 || target.Group == L.T("Lists") ? target.Title : $"{target.Title} ({target.Group})", "\uE8FD", () => _ = _vm.MoveRowAsync(row, target.List!.Id)));
+            menu.Items.Add(Item(TargetLabel(target), "\uE8FD", () => _ = _vm.MoveRowAsync(row, target.List!.Id)));
         if (menu.Items.Count == 0) menu.Items.Add(Item(L.T("No other lists"), null, () => { }, false));
         menu.IsOpen = true;
     }
@@ -165,7 +165,16 @@ public partial class TasksView : UserControl
             menu.Items.Add(Item(L.T("Rename List…"), "", () => _ = _vm.RenameListAsync(entry)));
             menu.Items.Add(Item(L.T("Delete Completed Tasks"), "", () => _ = _vm.DeleteCompletedAsync(entry), _vm.HasCompleted(entry)));
             menu.Items.Add(new Separator());
-            menu.Items.Add(Item(L.T("Delete List…"), "", () => _ = _vm.DeleteListAsync(entry)));
+            var delete = Item(L.T("Delete List…"), "", () => _ = _vm.DeleteListAsync(entry), _vm.CanDeleteList(entry));
+            if (!delete.IsEnabled)
+            {
+                delete.ToolTip = L.T("This computer always keeps one task list. You can rename it.");
+                ToolTipService.SetShowOnDisabled(delete, true);
+            }
+            menu.Items.Add(delete);
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item(L.T("Import Tasks…"), "", () => _ = _vm.ImportTasksAsync(entry)));
+            menu.Items.Add(Item(L.T("Export…"), "", () => _ = _vm.ExportListAsync(entry)));
             menu.Items.Add(new Separator());
         }
         else if (entry?.Kind == TaskView.Completed)
@@ -173,7 +182,30 @@ public partial class TasksView : UserControl
             menu.Items.Add(Item(L.T("Delete All Completed Tasks"), "", () => _ = _vm.DeleteCompletedAsync(entry), _vm.HasCompleted(entry)));
             menu.Items.Add(new Separator());
         }
-        menu.Items.Add(Item(L.T("New List…"), "", () => _vm.NewListCommand.Execute(null)));
+        menu.Items.Add(NewListItem(L.T("New List…"), glyph: ""));
+    }
+
+    /// <summary>"Move to" names each list's place (account, or this computer) once the lists are in more than one.</summary>
+    private string TargetLabel(TaskListEntry target) =>
+        _vm.Lists.Where(l => l.List is not null).Select(l => l.Group).Distinct().Count() > 1 ? $"{target.Title} ({target.Group})" : target.Title;
+
+    /// <summary>New list: right away when there's only this computer, else a choice of where, as for a new calendar.</summary>
+    private MenuItem NewListItem(string header, string? glyph)
+    {
+        var places = _vm.ListPlaces;
+        if (places.Count == 1) return Item(header, glyph, () => _ = _vm.NewListAsync(places[0].Value));
+        var item = Item(header.TrimEnd('…'), glyph, () => { });
+        foreach (var place in places) item.Items.Add(Item(place.Label + "…", null, () => _ = _vm.NewListAsync(place.Value)));
+        return item;
+    }
+
+    private void NewList_Click(object sender, RoutedEventArgs e)
+    {
+        var places = _vm.ListPlaces;
+        if (places.Count == 1) { _ = _vm.NewListAsync(places[0].Value); return; }
+        var menu = new ContextMenu { PlacementTarget = NewListButton, Placement = PlacementMode.Top };
+        foreach (var place in places) menu.Items.Add(Item(place.Label + "…", place.Value is null ? "" : "", () => _ = _vm.NewListAsync(place.Value)));
+        menu.IsOpen = true;
     }
 
     private void MailModule_Click(object sender, RoutedEventArgs e) => ModuleRequested?.Invoke("mail");

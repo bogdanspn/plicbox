@@ -348,7 +348,7 @@ public sealed partial class ContactsViewModel : ObservableObject
                 .GroupBy(x => x.Item1, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Item2, StringComparer.OrdinalIgnoreCase);
             SaveTargets.Clear();
             foreach (var a in accounts.Where(a => a.Auth == AuthKind.GoogleOAuth)) SaveTargets.Add(new Option<long?>(a.Id, $"Google ({a.SidebarTitle})"));
-            SaveTargets.Add(new Option<long?>(null, L.T("Only in Plicbox")));
+            SaveTargets.Add(new Option<long?>(null, L.T("On this computer")));
 
             var snapshot = await _peopleData.GetAsync();
             if (snapshot.Version != _builtFrom)

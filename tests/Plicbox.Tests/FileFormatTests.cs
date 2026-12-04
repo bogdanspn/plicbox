@@ -117,6 +117,78 @@ public sealed class FileFormatTests : IDisposable
     }
 
     [Fact]
+    public async Task A_task_list_goes_out_and_back_with_its_steps_and_twice_adds_nothing()
+    {
+        var db = new Database(Path.Combine(_dir, "t.db"));
+        db.Migrate();
+        var engine = new TasksEngine(new AccountRepository(db), new TaskRepository(db), null!, new JsonSettingsStore(Path.Combine(_dir, "s.json")),
+            NullLogger<TasksEngine>.Instance);
+        var home = await engine.CreateListAsync(null, "Home; garden");
+        var trip = await engine.SaveAsync(new TaskItem { ListId = home.Id, Title = "Plan the trip, finally", Notes = "Budget:\n500 EUR", Due = new DateOnly(2027, 3, 1) });
+        await engine.SaveAsync(new TaskItem { ListId = home.Id, Title = "Book flights", ParentRemoteId = trip.RemoteId });
+        await engine.SaveAsync(new TaskItem { ListId = home.Id, Title = "Renew passport", ParentRemoteId = trip.RemoteId, IsCompleted = true });
+        await engine.SaveAsync(new TaskItem { ListId = home.Id, Title = "Fix the fence", IsCompleted = true });
+
+        var ics = TaskFiles.Write(home.Title, await engine.GetTasksAsync());
+        Assert.Contains("X-WR-CALNAME:Home\\; garden", ics);
+        Assert.Contains("DUE;VALUE=DATE:20270301", ics);
+        Assert.Contains("RELATED-TO;RELTYPE=PARENT:" + trip.RemoteId, ics);
+
+        var file = Assert.Single(TaskFiles.Read(ics));
+        Assert.Equal("Home; garden", file.Title);
+        var copy = await engine.CreateListAsync(null, "Copy");
+        Assert.Equal(4, await engine.ImportAsync(copy.Id, file.Tasks));
+        Assert.Equal(0, await engine.ImportAsync(copy.Id, file.Tasks));
+
+        var copied = (await engine.GetTasksAsync()).Where(t => t.ListId == copy.Id).ToList();
+        var parent = copied.Single(t => t.Title == "Plan the trip, finally");
+        Assert.Equal(("Budget:\n500 EUR", new DateOnly(2027, 3, 1)), (parent.Notes, parent.Due));
+        Assert.NotEqual(trip.RemoteId, parent.RemoteId); // a task of its own, not the original
+        Assert.Equal(["Book flights", "Renew passport"], copied.Where(t => t.ParentRemoteId == parent.RemoteId).Select(t => t.Title));
+        Assert.True(copied.Single(t => t.Title == "Renew passport").IsCompleted);
+        Assert.True(copied.Single(t => t.Title == "Fix the fence").IsCompleted);
+        await engine.DisposeAsync();
+    }
+
+    [Fact]
+    public void Tasks_from_Thunderbird_and_Google_Takeout_are_read()
+    {
+        var thunderbird = "BEGIN:VCALENDAR\r\nPRODID:-//Mozilla.org/NONSGML Mozilla Calendar V1.1//EN\r\nVERSION:2.0\r\n"
+                          + "BEGIN:VTODO\r\nUID:p1\r\nSUMMARY:Taxes\r\nDUE;TZID=Europe/Berlin:20270415T180000\r\nBEGIN:VALARM\r\nSUMMARY:Not the task\r\nTRIGGER:-PT1H\r\nEND:VALARM\r\nEND:VTODO\r\n"
+                          + "BEGIN:VTODO\r\nUID:c1\r\nSUMMARY:Find receipts\r\nRELATED-TO:p1\r\nPERCENT-COMPLETE:100\r\nEND:VTODO\r\n"
+                          + "BEGIN:VTODO\r\nUID:x\r\nSUMMARY:Dropped\r\nSTATUS:CANCELLED\r\nEND:VTODO\r\n"
+                          + "BEGIN:VTODO\r\nUID:g\r\nSUMMARY:Google date\r\nDUE:20270110T000000Z\r\nEND:VTODO\r\nEND:VCALENDAR\r\n";
+        var tasks = Assert.Single(TaskFiles.Read(thunderbird)).Tasks;
+        Assert.Equal(["Taxes", "Find receipts", "Google date"], tasks.Select(t => t.Title));
+        Assert.Equal(new DateOnly(2027, 4, 15), tasks[0].Due);
+        Assert.Equal(("p1", true), (tasks[1].ParentRemoteId, tasks[1].IsCompleted));
+        Assert.Equal(new DateOnly(2027, 1, 10), tasks[2].Due); // midnight UTC is a plain date, wherever this runs
+
+        var takeout = """
+            {"kind": "tasks#taskLists", "items": [
+              {"kind": "tasks#taskList", "id": "L1", "title": "My Tasks", "items": [
+                {"kind": "tasks#task", "id": "b", "title": "Second", "position": "00000000000000000002", "status": "needsAction"},
+                {"kind": "tasks#task", "id": "a", "title": "First", "position": "00000000000000000001", "status": "completed",
+                 "completed": "2026-11-02T10:00:00.000Z", "due": "2026-11-05T00:00:00.000Z", "notes": "with notes"},
+                {"kind": "tasks#task", "id": "s", "title": "A step", "parent": "a", "position": "00000000000000000001", "status": "needsAction"},
+                {"kind": "tasks#task", "id": "h", "title": "Cleared", "status": "completed", "hidden": true},
+                {"kind": "tasks#task", "id": "d", "title": "Deleted", "status": "needsAction", "deleted": true}
+              ]},
+              {"kind": "tasks#taskList", "id": "L2", "title": "Shopping", "items": [
+                {"kind": "tasks#task", "id": "m", "title": "Milk", "status": "needsAction"}
+              ]}
+            ]}
+            """;
+        var lists = TaskFiles.Read(takeout);
+        Assert.Equal(["My Tasks", "Shopping"], lists.Select(l => l.Title));
+        Assert.Equal(["First", "A step", "Second"], lists[0].Tasks.Select(t => t.Title));
+        var first = lists[0].Tasks[0];
+        Assert.Equal((true, new DateOnly(2026, 11, 5), "with notes"), (first.IsCompleted, first.Due, first.Notes));
+        Assert.Equal("a", lists[0].Tasks[1].ParentRemoteId);
+        Assert.Equal("Milk", Assert.Single(lists[1].Tasks).Title);
+    }
+
+    [Fact]
     public async Task A_backup_keeps_everything_but_mail_and_restores_in_its_place()
     {
         var dbPath = Path.Combine(_dir, "data", "plicbox.db");

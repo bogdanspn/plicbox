@@ -23,25 +23,7 @@ public static class IcsFormat
     public static string Write(string calendarName, IEnumerable<IcsItem> items)
     {
         var sb = new StringBuilder();
-        void Line(string text)
-        {
-            // Lines longer than 75 bytes are folded: CRLF and a space, never inside a character.
-            var bytes = 0;
-            var start = 0;
-            for (var i = 0; i < text.Length; i++)
-            {
-                var size = char.IsHighSurrogate(text[i]) ? 4 : Encoding.UTF8.GetByteCount(text.AsSpan(i, 1));
-                if (bytes + size > (start == 0 ? 75 : 74))
-                {
-                    sb.Append(text, start, i - start).Append("\r\n ");
-                    start = i;
-                    bytes = 0;
-                }
-                bytes += size;
-                if (char.IsHighSurrogate(text[i])) i++;
-            }
-            sb.Append(text, start, text.Length - start).Append("\r\n");
-        }
+        void Line(string text) => AppendFolded(sb, text);
 
         Line("BEGIN:VCALENDAR");
         Line("VERSION:2.0");
@@ -90,6 +72,26 @@ public static class IcsFormat
         return sb.ToString();
     }
 
+    /// <summary>Adds one content line; lines longer than 75 bytes are folded (CRLF and a space), never inside a character.</summary>
+    internal static void AppendFolded(StringBuilder sb, string text)
+    {
+        var bytes = 0;
+        var start = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var size = char.IsHighSurrogate(text[i]) ? 4 : Encoding.UTF8.GetByteCount(text.AsSpan(i, 1));
+            if (bytes + size > (start == 0 ? 75 : 74))
+            {
+                sb.Append(text, start, i - start).Append("\r\n ");
+                start = i;
+                bytes = 0;
+            }
+            bytes += size;
+            if (char.IsHighSurrogate(text[i])) i++;
+        }
+        sb.Append(text, start, text.Length - start).Append("\r\n");
+    }
+
     private static string When(DateTimeOffset t, string? zone) =>
         zone is not null && Zone(zone) is { } tz
             ? $";TZID={zone}:" + TimeZoneInfo.ConvertTime(t, tz).ToString("yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture)
@@ -107,7 +109,7 @@ public static class IcsFormat
         return TimeZoneInfo.TryConvertWindowsIdToIanaId(name, out var iana) ? iana : name;
     }
 
-    private static string Escape(string text) =>
+    internal static string Escape(string text) =>
         text.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\r\n", "\\n").Replace("\n", "\\n").Replace("\r", "\\n");
 
     // ───────── reading ─────────
@@ -280,7 +282,7 @@ public static class IcsFormat
         return negative ? -total : total;
     }
 
-    private static IEnumerable<string> Unfold(string text)
+    internal static IEnumerable<string> Unfold(string text)
     {
         var current = new StringBuilder();
         foreach (var line in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
@@ -297,7 +299,7 @@ public static class IcsFormat
     }
 
     /// <summary>"DTSTART;TZID=Europe/Berlin:20261116T090000" -> name, parameters (quoted values may hold ':' and ';'), value.</summary>
-    private static (string Name, Dictionary<string, string> Params, string Value) Split(string line)
+    internal static (string Name, Dictionary<string, string> Params, string Value) Split(string line)
     {
         var parameters = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var quoted = false;
@@ -324,7 +326,7 @@ public static class IcsFormat
         return (parts[0].ToUpperInvariant(), parameters, line[(colon + 1)..]);
     }
 
-    private static string Unescape(string text)
+    internal static string Unescape(string text)
     {
         var sb = new StringBuilder(text.Length);
         for (var i = 0; i < text.Length; i++)

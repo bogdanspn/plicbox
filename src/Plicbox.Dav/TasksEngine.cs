@@ -184,6 +184,67 @@ public sealed class TasksEngine(
         return moved;
     }
 
+    /// <summary>
+    /// Adds tasks read from a file (<see cref="TaskFiles"/>) to a list, in the file's order, steps under their parent. A task the
+    /// list already has (same title, notes and due date, under a parent of the same title) is skipped, so importing the same
+    /// file twice adds nothing. Returns how many were added.
+    /// </summary>
+    public async Task<int> ImportAsync(long listId, IReadOnlyList<TaskItem> tasks, CancellationToken ct = default)
+    {
+        var remote = await RemoteOf(listId, ct) is not null;
+        var here = (await repo.GetAllAsync(ct)).Where(t => t.ListId == listId).ToList();
+        var titleHere = here.Where(t => t.RemoteId is not null).GroupBy(t => t.RemoteId!).ToDictionary(g => g.Key, g => g.First().Title);
+        static string Key(string? parentTitle, TaskItem t) => $"{parentTitle?.Trim()}\n{t.Title.Trim()}\n{t.Notes?.Trim()}\n{t.Due}";
+        var have = new Dictionary<string, string?>();
+        foreach (var t in here) have.TryAdd(Key(t.ParentRemoteId is { } p ? titleHere.GetValueOrDefault(p) : null, t), t.RemoteId);
+
+        var inFile = tasks.Where(t => t.RemoteId is not null).GroupBy(t => t.RemoteId!).ToDictionary(g => g.Key, g => g.First());
+        TaskItem? ParentOf(TaskItem t) => t.ParentRemoteId is { } p && p != t.RemoteId ? inFile.GetValueOrDefault(p) : null;
+        var tops = tasks.Where(t => ParentOf(t) is null).ToList();
+        var steps = tasks.Where(t => ParentOf(t) is not null).ToList();
+        // Google puts each new task first (in its list, or under its parent), so it gets them last-first to end up in the file's order.
+        if (remote) { tops.Reverse(); steps.Reverse(); }
+
+        var placed = new Dictionary<string, string?>(); // id in the file -> id here
+        var added = 0;
+        foreach (var t in tops.Concat(steps))
+        {
+            var parent = ParentOf(t);
+            if (have.TryGetValue(Key(parent?.Title, t), out var already))
+            {
+                if (t.RemoteId is not null) placed[t.RemoteId] = already;
+                continue;
+            }
+            // A step whose parent couldn't be placed (Google unreachable, so it has no id yet) comes in as a task of its own.
+            var parentHere = parent is not null ? placed.GetValueOrDefault(parent.RemoteId!) : null;
+            var saved = await SaveAsync(new TaskItem
+            {
+                ListId = listId, ParentRemoteId = parentHere, Title = t.Title, Notes = t.Notes, Due = t.Due,
+                IsCompleted = t.IsCompleted, CompletedAt = t.CompletedAt, WebLink = t.WebLink,
+            }, ct);
+            if (t.RemoteId is not null) placed[t.RemoteId] = saved.RemoteId;
+            added++;
+        }
+        return added;
+    }
+
+    private readonly SemaphoreSlim _localListLock = new(1, 1);
+
+    /// <summary>
+    /// The list on this computer that's always there, as each Google account has its "My Tasks": the first one there, made
+    /// (named "My Tasks") when there's none yet.
+    /// </summary>
+    public async Task<TaskList> EnsureLocalListAsync(CancellationToken ct = default)
+    {
+        await _localListLock.WaitAsync(ct);
+        try
+        {
+            if ((await repo.GetListsAsync(ct)).Where(l => l.AccountId is null).OrderBy(l => l.Id).FirstOrDefault() is { } local) return local;
+            return await CreateListAsync(null, L.T("My Tasks"), ct);
+        }
+        finally { _localListLock.Release(); }
+    }
+
     public async Task<TaskList> CreateListAsync(long? accountId, string title, CancellationToken ct = default)
     {
         TaskList list = new() { AccountId = accountId, Title = title, Updated = DateTimeOffset.UtcNow };
