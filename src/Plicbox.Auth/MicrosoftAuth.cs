@@ -63,14 +63,15 @@ public sealed class MicrosoftAuth(ICredentialStore credentials, string cacheFile
     }
 
     /// <summary>A valid access token for the account, refreshed through the cache when it has expired.</summary>
-    public async Task<string> GetAccessTokenAsync(long accountId, string email, CancellationToken ct)
+    /// <param name="fresh">Skip the cached token and get a new one: the mail server turned the cached one down.</param>
+    public async Task<string> GetAccessTokenAsync(long accountId, string email, CancellationToken ct, bool fresh = false)
     {
         var app = await AppAsync();
         if (credentials.Get(accountId) is not { } key || await app.GetAccountAsync(key) is not { } account)
             throw new MicrosoftSignInRequiredException(L.F("Sign in to Microsoft again for {0}.", email));
         try
         {
-            return (await app.AcquireTokenSilent(Scopes, account).ExecuteAsync(ct)).AccessToken;
+            return (await app.AcquireTokenSilent(Scopes, account).WithForceRefresh(fresh).ExecuteAsync(ct)).AccessToken;
         }
         catch (MsalUiRequiredException ex)
         {

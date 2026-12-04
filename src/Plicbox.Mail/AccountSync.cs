@@ -93,6 +93,10 @@ internal sealed class AccountSync : IAsyncDisposable
     private CancellationTokenSource _idleKick = new();
     private DateTime _syncClientUsed;
     private static readonly TimeSpan CheckAfterQuiet = TimeSpan.FromMinutes(5);
+    // Outlook.com turning down a token Microsoft had just issued: Plicbox keeps trying on its own, and offers
+    // "Sign in again" only once it has gone on this long (by then it may be IMAP switched off for the mailbox).
+    private DateTimeOffset? _turnedDownSince;
+    private static readonly TimeSpan AskToSignInAfter = TimeSpan.FromMinutes(30);
 
     public AccountSync(Account account, MailConnector connector, IFolderRepository folders, IMessageRepository messages,
         IPendingOpRepository ops, IBodyStore bodies, ILogger log, Func<TimeSpan>? fullSyncInterval = null)
@@ -220,6 +224,7 @@ internal sealed class AccountSync : IAsyncDisposable
                 _syncClientUsed = DateTime.UtcNow;
                 backoff = TimeSpan.FromSeconds(15);
                 retriedFresh = false;
+                _turnedDownSince = null;
                 SetStatus(new AccountStatus(SyncState.Idle, null, DateTimeOffset.Now));
                 var changed = _passChanged;
                 _passChanged = false;
@@ -230,6 +235,20 @@ internal sealed class AccountSync : IAsyncDisposable
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 break;
+            }
+            catch (AuthenticationException ex) when (MailConnector.IsTokenTurnedDown(Account, ex))
+            {
+                _turnedDownSince ??= DateTimeOffset.Now;
+                var lasting = DateTimeOffset.Now - _turnedDownSince >= AskToSignInAfter;
+                _log.LogWarning("The server turned down the sign-in for {Email} (since {Since:HH:mm}), trying again in {Delay}: {Reason}",
+                    Account.Email, _turnedDownSince, backoff, ex.Message);
+                DropClient(ref _syncClient);
+                SetStatus(new AccountStatus(SyncState.Error,
+                    lasting ? AccountDiscovery.Explain(ex, Account.ImapHost, Account.Auth) : L.T("The mail server didn't take the sign-in just now. Plicbox keeps trying on its own."),
+                    Status.LastSync, NeedsSignIn: lasting));
+                try { await Task.Delay(backoff, ct); } catch (OperationCanceledException) { break; }
+                backoff = TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, MaxBackoff.Ticks));
+                _requests.Writer.TryWrite(scope);
             }
             catch (AuthenticationException ex)
             {
@@ -1034,7 +1053,7 @@ internal sealed class AccountSync : IAsyncDisposable
             {
                 break;
             }
-            catch (AuthenticationException)
+            catch (AuthenticationException ex) when (!MailConnector.IsTokenTurnedDown(Account, ex))
             {
                 _authFailed = true; // the sync loop reports it; wait for the user
             }

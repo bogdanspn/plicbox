@@ -20,11 +20,35 @@ public sealed class MailConnector(ICredentialStore credentials, GoogleAuth? goog
     /// <summary>Tests only: lets the local GreenMail server's self-signed certificate through.</summary>
     internal static System.Net.Security.RemoteCertificateValidationCallback? CertificateValidationOverride { get; set; }
 
-    public async Task<ImapClient> ConnectImapAsync(Account a, CancellationToken ct) =>
-        await ConnectImapAsync(new ServerEndpoint(a.ImapHost, a.ImapPort, a.ImapSecurity), await LoginForAsync(a, ct), ct);
+    public async Task<ImapClient> ConnectImapAsync(Account a, CancellationToken ct)
+    {
+        var server = new ServerEndpoint(a.ImapHost, a.ImapPort, a.ImapSecurity);
+        try { return await ConnectImapAsync(server, await LoginForAsync(a, ct), ct); }
+        catch (AuthenticationException ex) when (CanRetryFresh(a, ex))
+        {
+            return await ConnectImapAsync(server, await LoginForAsync(a, ct, fresh: true), ct);
+        }
+    }
 
-    public async Task<SmtpClient> ConnectSmtpAsync(Account a, CancellationToken ct) =>
-        await ConnectSmtpAsync(new ServerEndpoint(a.SmtpHost, a.SmtpPort, a.SmtpSecurity), await SmtpLoginForAsync(a, ct), ct);
+    public async Task<SmtpClient> ConnectSmtpAsync(Account a, CancellationToken ct)
+    {
+        var server = new ServerEndpoint(a.SmtpHost, a.SmtpPort, a.SmtpSecurity);
+        try { return await ConnectSmtpAsync(server, await SmtpLoginForAsync(a, ct), ct); }
+        catch (AuthenticationException ex) when (a.SmtpAuth is not (SmtpAuthMode.None or SmtpAuthMode.Separate) && CanRetryFresh(a, ex))
+        {
+            return await ConnectSmtpAsync(server, await LoginForAsync(a, ct, fresh: true), ct);
+        }
+    }
+
+    /// <summary>
+    /// The mail server turned down a token that the provider had just handed out: the sign-in itself still works.
+    /// Outlook.com does this now and then, mostly around its own outages, so it isn't a reason to ask for a new sign-in.
+    /// </summary>
+    public static bool IsTokenTurnedDown(Account a, Exception ex) =>
+        a.Auth is AuthKind.MicrosoftOAuth && ex is AuthenticationException { InnerException: not SignInRequiredException };
+
+    // One more go with a brand-new token: the cached one may be the one the server no longer takes.
+    private bool CanRetryFresh(Account a, AuthenticationException ex) => microsoft is not null && IsTokenTurnedDown(a, ex);
 
     /// <summary>The outgoing sign-in: the incoming one, a login of its own, or none (servers that relay without one).</summary>
     /// Microsoft and Google accounts too: "same as incoming" sends with their sign-in token, the other two are taken as chosen.
@@ -102,7 +126,7 @@ public sealed class MailConnector(ICredentialStore credentials, GoogleAuth? goog
         _ => false,
     };
 
-    private async Task<MailLogin> LoginForAsync(Account a, CancellationToken ct)
+    private async Task<MailLogin> LoginForAsync(Account a, CancellationToken ct, bool fresh = false)
     {
         if (a.Auth is AuthKind.GoogleOAuth or AuthKind.MicrosoftOAuth or AuthKind.YahooOAuth)
         {
@@ -111,7 +135,7 @@ public sealed class MailConnector(ICredentialStore credentials, GoogleAuth? goog
                 var token = a.Auth switch
                 {
                     AuthKind.GoogleOAuth => await (google ?? throw new AuthenticationException(L.T("Google sign-in isn't available in this build."))).GetAccessTokenAsync(a.Id, a.Email, ct),
-                    AuthKind.MicrosoftOAuth => await (microsoft ?? throw new AuthenticationException(L.T("Microsoft sign-in isn't available in this build."))).GetAccessTokenAsync(a.Id, a.Email, ct),
+                    AuthKind.MicrosoftOAuth => await (microsoft ?? throw new AuthenticationException(L.T("Microsoft sign-in isn't available in this build."))).GetAccessTokenAsync(a.Id, a.Email, ct, fresh),
                     _ => await (yahoo ?? throw new AuthenticationException(L.T("Yahoo sign-in isn't available in this build."))).GetAccessTokenAsync(a.Id, a.Email, ct),
                 };
                 return new MailLogin(a.Username, AccessToken: token);

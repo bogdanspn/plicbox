@@ -364,6 +364,19 @@ public sealed class MailHelpersTests
     }
 
     [Fact]
+    public void Outlook_turning_down_a_fresh_token_is_not_a_reason_to_sign_in_again()
+    {
+        var outlook = new Account { DisplayName = "A", Email = "a@outlook.com", Username = "a@outlook.com", ImapHost = "outlook.office365.com", SmtpHost = "smtp-mail.outlook.com", Auth = AuthKind.MicrosoftOAuth };
+        var turnedDown = new MailKit.Security.AuthenticationException("Authentication failed.");
+        Assert.True(MailConnector.IsTokenTurnedDown(outlook, turnedDown));
+        // Microsoft itself said the sign-in is over: that one does need the person.
+        var expired = new MailKit.Security.AuthenticationException("expired", new Plicbox.Auth.MicrosoftSignInRequiredException("expired"));
+        Assert.False(MailConnector.IsTokenTurnedDown(outlook, expired));
+        // A password account turned down is a wrong password, and retrying could lock it out.
+        Assert.False(MailConnector.IsTokenTurnedDown(new Account { DisplayName = "A", Email = "a@example.com", Username = "a", ImapHost = "i", SmtpHost = "s" }, turnedDown));
+    }
+
+    [Fact]
     public void Microsoft_hosted_mail_goes_to_microsoft_sign_in()
     {
         Assert.Equal(ProviderKind.Microsoft, AccountDiscovery.FromMx(["contoso-com.mail.protection.outlook.com"])!.Provider);
