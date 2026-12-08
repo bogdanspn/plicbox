@@ -12,7 +12,7 @@ namespace Plicbox.App;
 
 public partial class AccountSetupWindow : Window
 {
-    private enum Step { Identity, Google, Microsoft, Yahoo, Password, Done }
+    private enum Step { Identity, Google, GoogleMail, Microsoft, Yahoo, Password, Done }
 
     private static readonly string[] Colors = ["#F7931E", "#3B82F6", "#10B981", "#8B5CF6", "#EF4444", "#0EA5E9"];
 
@@ -34,16 +34,30 @@ public partial class AccountSetupWindow : Window
     private bool _filling; // settings being filled in from what was found: leave the ports alone
     private Func<CancellationToken, Task>? _fix; // what the fix button does
     private bool _sendingBlocked; // the last check: Outlook.com reads fine but won't take mail from apps (5.7.139)
+    private bool _googleOnly; // chose the Google button: the address typed is a Google one, whatever its domain
+    private Services.ClipboardWatch? _clipboard; // picks up the app password when it's copied from Google's page
+    private long? _gmailAdded; // the Gmail account just added with an app password, which can sync calendar, contacts and tasks too
+    private readonly Services.Dialogs _dialogs;
 
     public AccountSetupWindow(AccountDiscovery discovery, MailEngine engine, IAccountRepository accounts, GoogleAuth google,
-        MicrosoftAuth microsoft, YahooAuth yahoo, GmailAliases gmailAliases)
+        MicrosoftAuth microsoft, YahooAuth yahoo, GmailAliases gmailAliases, Services.Dialogs dialogs)
     {
         InitializeComponent();
         Icon = Services.WindowIcons.AddAccount;
-        (_discovery, _engine, _accounts, _google, _microsoft, _yahoo, _gmailAliases) = (discovery, engine, accounts, google, microsoft, yahoo, gmailAliases);
+        (_discovery, _engine, _accounts, _google, _microsoft, _yahoo, _gmailAliases, _dialogs) = (discovery, engine, accounts, google, microsoft, yahoo, gmailAliases, dialogs);
+        if (!_google.SignsInForMail)
+        {
+            // Mail comes with an app password, so this button asks for the address rather than signing in.
+            GoogleQuickText.Text = L.T("Gmail or Google Workspace");
+            GoogleHint.Text = L.T("Including Workspace on your own domain");
+        }
         Loaded += (_, _) => GoogleQuickButton.Focus();
         MaxHeight = SystemParameters.WorkArea.Height - 40; // taller content scrolls instead
-        Closed += (_, _) => _cts?.Cancel();
+        Closed += (_, _) =>
+        {
+            _cts?.Cancel();
+            _clipboard?.Dispose();
+        };
     }
 
     /// <summary>An account was added (or signed in again), however the window was closed.</summary>
@@ -91,10 +105,21 @@ public partial class AccountSetupWindow : Window
         ShowPasswordStep(new DiscoveredSettings(ProviderKind.Yahoo, "imap.mail.yahoo.com", 993, "smtp.mail.yahoo.com", 465, "you@yahoo.com", "built-in"));
     }
 
-    /// <summary>Dev screenshots only: a Google account just added, with its Send mail as addresses.</summary>
-    internal void PreviewDone() =>
-        ShowDoneStep(L.F("{0} is added. Plicbox is downloading its mail now.", "you@gmail.com") + " "
-            + L.F("Its Gmail \"Send mail as\" addresses came along too: {0}.", "you@yourdomain.example, team@yourdomain.example"));
+    /// <summary>Dev screenshots only: a Gmail address, waiting for its app password.</summary>
+    internal void PreviewGoogleMail()
+    {
+        SetBusy(false);
+        NameBox.Text = "You";
+        EmailBox.Text = "you@gmail.com";
+        ShowGmailStep();
+    }
+
+    /// <summary>Dev screenshots only: a Gmail account just added, offering calendar, contacts and tasks too.</summary>
+    internal void PreviewDone()
+    {
+        ShowDoneStep(L.F("{0} is added. Plicbox is downloading its mail now.", "you@gmail.com"));
+        ConnectGooglePanel.Visibility = Visibility.Visible;
+    }
 
     private async void Primary_Click(object sender, RoutedEventArgs e)
     {
@@ -107,6 +132,7 @@ public partial class AccountSetupWindow : Window
         {
             Step.Identity => DiscoverAsync,
             Step.Google => SignInWithGoogleAsync,
+            Step.GoogleMail => AddGmailWithAppPasswordAsync,
             Step.Microsoft => SignInWithMicrosoftAsync,
             Step.Yahoo => SignInWithYahooAsync,
             _ => SignInWithPasswordAsync,
@@ -121,6 +147,11 @@ public partial class AccountSetupWindow : Window
 
     private async void GoogleQuick_Click(object sender, RoutedEventArgs e)
     {
+        if (!_google.SignsInForMail)
+        {
+            AskForGoogleAddress();
+            return;
+        }
         _googleHint = null;
         ShowGoogleStep();
         if (_google.IsConfigured) await RunAsync(SignInWithGoogleAsync); // straight to the browser
@@ -153,6 +184,8 @@ public partial class AccountSetupWindow : Window
         finally
         {
             SetBusy(false);
+            // Back from the browser (a sign-in, or an app password copied there): come to the front to show how it went.
+            if (IsVisible && !IsActive && !ct.IsCancellationRequested) Services.Foreground.Bring(this);
         }
     }
 
@@ -173,10 +206,13 @@ public partial class AccountSetupWindow : Window
         SetBusy(true, L.T("Finding your mail server…"));
         _found = await _discovery.DiscoverAsync(Email, ct);
 
-        if (_found?.Provider == ProviderKind.Gmail && !_preferPassword)
+        if (_found?.Provider == ProviderKind.Gmail || _googleOnly)
         {
+            // Mail by app password, unless Google sign-in covers mail (approved, or the user's own client).
+            _found = _found?.Provider == ProviderKind.Gmail ? _found : AccountDiscovery.Gmail(Email);
             _googleHint = Email;
-            ShowGoogleStep();
+            if (_google.SignsInForMail && !_preferPassword) ShowGoogleStep();
+            else ShowGmailStep();
         }
         else if (_found?.Provider == ProviderKind.Microsoft)
         {
@@ -218,7 +254,7 @@ public partial class AccountSetupWindow : Window
     private async Task SignInWithGoogleAsync(CancellationToken ct)
     {
         SetBusy(true, L.T("Waiting for you to sign in in the browser…"));
-        var result = await _google.SignInAsync(_googleHint, ct);
+        var result = await _google.SignInAsync(_googleHint, mail: true, ct);
         if (_googleHint is not null && !string.Equals(result.Email, _googleHint, StringComparison.OrdinalIgnoreCase))
         {
             ShowError(L.F("You signed in to Google as {0}, not {1}. Try again and pick the right account.", result.Email, _googleHint));
@@ -226,10 +262,22 @@ public partial class AccountSetupWindow : Window
         }
         if (await FindAsync(result.Email, ct) is { } added)
         {
-            if (added.Auth != AuthKind.GoogleOAuth) { ShowError(L.F("{0} is already added.", result.Email)); return; }
-            // Already here (its sign-in expired, or "Sign in again" was finished in another tab): renew it rather than add it twice.
+            // Already here (its sign-in expired, or "Sign in again" was finished in another tab): renew it rather than add
+            // it twice, as long as the new sign-in still covers what the account uses it for (its mail, or not).
+            var renews = added.Auth == AuthKind.GoogleAppPassword || (added.Auth == AuthKind.GoogleOAuth && result.HasMail);
+            if (!renews) { ShowError(L.F("{0} is already added.", result.Email)); return; }
             _engine.UpdateSecret(added.Id, result.TokenJson);
             ShowDoneStep(L.F("{0} is already in Plicbox, so its sign-in was renewed.", result.Email));
+            return;
+        }
+
+        // The mail box on Google's consent page was left unticked: mail by app password instead.
+        if (!result.HasMail)
+        {
+            EmailBox.Text = result.Email;
+            if (NameBox.Text.Trim().Length == 0) NameBox.Text = result.Name ?? "";
+            _found = AccountDiscovery.Gmail(result.Email);
+            ShowGmailStep();
             return;
         }
 
@@ -282,19 +330,87 @@ public partial class AccountSetupWindow : Window
     {
         HideError();
         _preferPassword = true;
-        if (_googleHint is null)
-        {
-            // Came via the Google button without an address: go back and ask for it.
-            _step = Step.Identity;
-            StepGoogle.Visibility = Visibility.Collapsed;
-            StepIdentity.Visibility = Visibility.Visible;
-            PrimaryButton.Content = L.T("Continue");
-            PrimaryButton.IsEnabled = true;
-            Subtitle.Text = L.T("Enter your name and Google address, then use an app password.");
-            NameBox.Focus();
-            return;
-        }
-        ShowPasswordStep(_found);
+        _cts?.Cancel(); // the browser sign-in may still be waiting: it isn't wanted any more
+        SetBusy(false);
+        if (_googleHint is null) AskForGoogleAddress(); // came via the Google button without an address
+        else ShowGmailStep();
+    }
+
+    /// <summary>A Google account with an app password for mail: just the name and address first (no sign-in buttons).</summary>
+    private void AskForGoogleAddress()
+    {
+        _googleOnly = true;
+        _step = Step.Identity;
+        StepGoogle.Visibility = Visibility.Collapsed;
+        StepIdentity.Visibility = Visibility.Visible;
+        GoogleQuickButton.Visibility = GoogleHint.Visibility = ProviderDivider.Visibility = Visibility.Collapsed;
+        MicrosoftQuickButton.Visibility = MicrosoftHint.Visibility = Visibility.Collapsed;
+        PrimaryButton.Content = L.T("Continue");
+        PrimaryButton.IsEnabled = true;
+        Subtitle.Text = L.T("Enter your name and Google address, then use an app password.");
+        NameBox.Focus();
+    }
+
+    // ───────────────────────── step 2e: Gmail by app password ─────────────────────────
+
+    /// <summary>
+    /// Gmail's mail with an app password (Google's mail scope needs a paid security assessment). One button opens Google's
+    /// page for making one, as this account; the password is taken as soon as it's copied there, so nothing has to be typed.
+    /// </summary>
+    private void ShowGmailStep()
+    {
+        _step = Step.GoogleMail;
+        _provider = ProviderKind.Gmail;
+        StepIdentity.Visibility = StepGoogle.Visibility = StepMicrosoft.Visibility = StepYahoo.Visibility = StepPassword.Visibility = Visibility.Collapsed;
+        StepGoogleMail.Visibility = Visibility.Visible;
+        GoogleMailIntro.Text = L.F("{0} uses Google. Plicbox reads its mail with an app password: a password just for Plicbox, made in two steps on Google's site.", Email[(Email.LastIndexOf('@') + 1)..]);
+        AppPasswordButtonText.Text = L.F("Create an app password for {0}", Email);
+        Subtitle.Text = L.T("One more step, for mail.");
+        PrimaryButton.Content = L.T("Add account");
+        PrimaryButton.IsEnabled = true;
+        _clipboard ??= new Services.ClipboardWatch(this, Copied);
+        AppPasswordButton.Focus();
+    }
+
+    private void OpenAppPasswordPage_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo(GoogleAppPasswords.PageUrl(Email)) { UseShellExecute = true });
+
+    private void OpenTwoStep_Click(object sender, RoutedEventArgs e) =>
+        Process.Start(new ProcessStartInfo(GoogleAppPasswords.TwoStepUrl(Email)) { UseShellExecute = true });
+
+    /// <summary>Something was copied: an app password copied from Google's page goes straight in and is tried.</summary>
+    private async void Copied(string text)
+    {
+        if (_step != Step.GoogleMail || Busy.Visibility == Visibility.Visible || GoogleAppPasswords.Read(text) is not { } appPassword) return;
+        AppPasswordBox.Password = appPassword;
+        await RunAsync(AddGmailWithAppPasswordAsync); // comes to the front with the result
+    }
+
+    private async Task AddGmailWithAppPasswordAsync(CancellationToken ct)
+    {
+        var appPassword = new string(AppPasswordBox.Password.Where(c => !char.IsWhiteSpace(c)).ToArray());
+        if (appPassword.Length == 0) { ShowError(L.T("Copy the app password from Google's page, or paste it here.")); AppPasswordButton.Focus(); return; }
+        if (await IsAlreadyAddedAsync(Email, ct)) return;
+
+        var gmail = (_found ?? AccountDiscovery.Gmail(Email)) with { Username = Email };
+        var login = new MailLogin(Email, appPassword);
+        if (!await TestAsync(gmail, login, login, ct)) return;
+        _gmailAdded = await SaveAsync(gmail, Email, NameBox.Text.Trim() is { Length: > 0 } typed ? typed : Email, Email, AuthKind.Password, appPassword, ct);
+        Services.ClipboardWatch.ClearIf(text => GoogleAppPasswords.Read(text) == appPassword);
+        // Calendar, contacts and tasks need Google sign-in, which is up to the user (and needs a Google client to sign in with).
+        ConnectGooglePanel.Visibility = _google.IsConfigured ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private async void ConnectGoogle_Click(object sender, RoutedEventArgs e) => await RunAsync(ConnectGoogleServicesAsync);
+
+    /// <summary>The Gmail account just added signs in with Google too, for calendar, contacts and tasks.</summary>
+    private async Task ConnectGoogleServicesAsync(CancellationToken ct)
+    {
+        if (_gmailAdded is not { } id || await _accounts.GetAsync(id, ct) is not { } account) return;
+        SetBusy(true, L.T("Waiting for you to sign in in the browser…"));
+        await _dialogs.ConnectGoogleServicesAsync(account, ct);
+        ConnectGooglePanel.Visibility = Visibility.Collapsed;
+        DoneText.Text += " " + L.F("{0} now syncs its calendar, contacts and tasks too.", account.Email);
     }
 
     // ───────────────────────── step 2c: Microsoft ─────────────────────────
@@ -549,8 +665,13 @@ public partial class AccountSetupWindow : Window
     /// <param name="smtpLogin">The outgoing sign-in (null: the server takes mail without one).</param>
     private async Task<bool> TestAsync(DiscoveredSettings s, MailLogin login, MailLogin? smtpLogin, CancellationToken ct)
     {
-        var auth = login.AccessToken is null ? AuthKind.Password
+        var auth = _step == Step.GoogleMail ? AuthKind.GoogleAppPassword
+            : login.AccessToken is null ? AuthKind.Password
             : _step switch { Step.Microsoft => AuthKind.MicrosoftOAuth, Step.Yahoo => AuthKind.YahooOAuth, _ => AuthKind.GoogleOAuth };
+        // A just-made app password turned down: most likely copied in part, or from an older attempt.
+        string Explain(Exception ex, string host) => _step == Step.GoogleMail && ex is MailKit.Security.AuthenticationException
+            ? L.T("Google turned down that app password. Copy it again from Google's page, or create a new one.")
+            : AccountDiscovery.Explain(ex, host, auth);
         _sendingBlocked = false;
         SetBusy(true, L.T("Signing in…"));
         // What the server said, for the log when the test fails (passwords and tokens blanked out by MailKit).
@@ -569,7 +690,7 @@ public partial class AccountSetupWindow : Window
             var notConnected = System.Text.Encoding.UTF8.GetString(imapTalk.ToArray()).Contains("authenticated but not connected", StringComparison.OrdinalIgnoreCase);
             ShowError(notConnected
                 ? L.F("Microsoft signed you in, but Outlook isn't letting mail apps into the mailbox of {0}. Outlook.com keeps this off until you allow it: at outlook.com, open Settings > Mail > Forwarding and IMAP, turn on “Let devices and apps use IMAP” and select Save (a new account is asked to verify itself there first). If it's on already, confirm the sign-in from Plicbox with “This was me” at account.live.com/activity. Then try again.", login.Username)
-                : L.F("Incoming mail: {0}", AccountDiscovery.Explain(ex, s.ImapHost, auth)));
+                : L.F("Incoming mail: {0}", Explain(ex, s.ImapHost)));
             OfferCertificateFix(ex, s.ImapHost);
             if (_step == Step.Password) ServerExpander.IsExpanded = true;
             return false;
@@ -602,7 +723,7 @@ public partial class AccountSetupWindow : Window
                 : _step == Step.Microsoft
                     ? " " + L.T("Microsoft 365 organizations can turn off sending from mail apps (SMTP AUTH). Your IT admin can turn it on for your mailbox.")
                     : "";
-            ShowError(L.F("Outgoing mail: {0}", AccountDiscovery.Explain(ex, s.SmtpHost, auth) + hint));
+            ShowError(L.F("Outgoing mail: {0}", Explain(ex, s.SmtpHost) + hint));
             OfferCertificateFix(ex, s.SmtpHost);
             if (_step == Step.Password) ServerExpander.IsExpanded = true;
             return false;
@@ -623,12 +744,12 @@ public partial class AccountSetupWindow : Window
     }
 
     /// <param name="aliases">Extra From addresses found for the account (Gmail's "Send mail as").</param>
-    private async Task SaveAsync(DiscoveredSettings s, string email, string name, string username, AuthKind auth, string secret, CancellationToken ct,
+    private async Task<long> SaveAsync(DiscoveredSettings s, string email, string name, string username, AuthKind auth, string secret, CancellationToken ct,
         SmtpAuthMode smtpAuth = SmtpAuthMode.SameAsIncoming, string? smtpUsername = null, string? smtpSecret = null,
         IReadOnlyList<MailAlias>? aliases = null)
     {
         var count = (await _accounts.GetAllAsync(ct)).Count;
-        await _engine.AddAccountAsync(new Account
+        var id = await _engine.AddAccountAsync(new Account
         {
             DisplayName = name,
             Email = email,
@@ -647,6 +768,7 @@ public partial class AccountSetupWindow : Window
         if (aliases is { Count: > 0 })
             done += " " + L.F("Its Gmail \"Send mail as\" addresses came along too: {0}.", string.Join(", ", aliases.Select(a => a.Address)));
         ShowDoneStep(done);
+        return id;
     }
 
     // ───────────────────────── step 3: done ─────────────────────────
@@ -657,7 +779,7 @@ public partial class AccountSetupWindow : Window
         _step = Step.Done;
         Added = true;
         HideError();
-        StepIdentity.Visibility = StepGoogle.Visibility = StepMicrosoft.Visibility = StepYahoo.Visibility = StepPassword.Visibility = Visibility.Collapsed;
+        StepIdentity.Visibility = StepGoogle.Visibility = StepGoogleMail.Visibility = StepMicrosoft.Visibility = StepYahoo.Visibility = StepPassword.Visibility = Visibility.Collapsed;
         StepDone.Visibility = Visibility.Visible;
         DoneText.Text = text;
         Subtitle.Text = L.T("All set.");

@@ -37,9 +37,27 @@ public sealed partial class AccountEditor : ObservableObject
     public Brush AvatarBrush => (Brush)new BrushConverter().ConvertFromString(Original.Color)!;
     /// <summary>The account's own picture (shown on mail you send); null shows the coloured letter.</summary>
     [ObservableProperty] private ImageSource? _picture;
+    /// <summary>Reads its mail with the Google token (so Gmail's own settings, such as Send mail as, can be read too).</summary>
     public bool IsGoogle => Original.Auth == AuthKind.GoogleOAuth;
-    public string SignInMethod => IsGoogle ? L.T("Google sign-in (OAuth)") : L.T("Password");
-    public string Summary => IsGoogle ? L.T("Mail (Google)") : L.T("Mail (IMAP)");
+    /// <summary>Signed in with Google, for mail or for calendar, contacts and tasks: its sign-in settings are fixed.</summary>
+    public bool IsGoogleAccount => Original.Auth.HasGoogleApis();
+    /// <summary>A Gmail account reading its mail with an app password that doesn't sync calendar, contacts and tasks yet.</summary>
+    public bool CanConnectGoogle => Original.Auth == AuthKind.Password && Original.Provider == ProviderKind.Gmail;
+
+    /// <summary>Now signs in with Google too (for calendar, contacts and tasks): what's shown about its sign-in follows.</summary>
+    public void SignsInWithGoogleToo()
+    {
+        Original = Original with { Auth = AuthKind.GoogleAppPassword };
+        foreach (var name in new[] { nameof(IsGoogle), nameof(IsGoogleAccount), nameof(CanConnectGoogle), nameof(SignInMethod), nameof(Summary) })
+            OnPropertyChanged(name);
+    }
+    public string SignInMethod => Original.Auth switch
+    {
+        AuthKind.GoogleOAuth => L.T("Google sign-in (OAuth)"),
+        AuthKind.GoogleAppPassword => L.T("App password and Google sign-in"),
+        _ => L.T("Password"),
+    };
+    public string Summary => IsGoogleAccount ? L.T("Mail (Google)") : L.T("Mail (IMAP)");
 
     [ObservableProperty] private string _label = "";
     [ObservableProperty] private string _displayName = "";
@@ -195,7 +213,7 @@ public sealed partial class AccountEditor : ObservableObject
             Username = Username.Trim(),
             ImapSecurity = (TlsMode)ImapSecurityIndex,
             SmtpSecurity = (TlsMode)SmtpSecurityIndex,
-            SmtpAuth = IsGoogle ? SmtpAuthMode.SameAsIncoming : (SmtpAuthMode)SmtpAuthIndex,
+            SmtpAuth = IsGoogleAccount ? SmtpAuthMode.SameAsIncoming : (SmtpAuthMode)SmtpAuthIndex,
             SmtpUsername = HasSmtpLogin && !string.IsNullOrWhiteSpace(SmtpUsername) ? SmtpUsername.Trim() : null,
             SyncPeriodDays = SyncPeriods[Math.Clamp(SyncPeriodIndex, 0, SyncPeriods.Length - 1)],
             OfflineDownload = OfflineIndex > 0,
@@ -370,7 +388,7 @@ public sealed partial class AccountsViewModel : ObservableObject
     private async Task Remove()
     {
         if (Selected is not { } editor) return;
-        var endsAt = editor.Original.Auth switch { AuthKind.GoogleOAuth => "Google", AuthKind.YahooOAuth => "Yahoo", _ => null };
+        var endsAt = editor.Original.Auth switch { AuthKind.GoogleOAuth or AuthKind.GoogleAppPassword => "Google", AuthKind.YahooOAuth => "Yahoo", _ => null };
         if (_dialogs.ConfirmRemoveAccount(editor.Email, endsAt) is not { } endAccess) return;
         if (!await _engine.RemoveAccountAsync(editor.Id, endAccess) && endsAt is not null) _dialogs.AccessNotEnded(endsAt);
         var index = Editors.IndexOf(editor);
@@ -429,6 +447,21 @@ public sealed partial class AccountsViewModel : ObservableObject
         catch (Exception ex)
         {
             _dialogs.Error(L.F("Couldn't read aliases from Gmail: {0}", ex.Message));
+        }
+    }
+
+    [RelayCommand]
+    private async Task ConnectGoogle()
+    {
+        if (Selected is not { CanConnectGoogle: true } editor) return;
+        try
+        {
+            await _dialogs.ConnectGoogleServicesAsync(editor.Original);
+            editor.SignsInWithGoogleToo();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _dialogs.Error(L.F("Signing in failed: {0}", ex.Message));
         }
     }
 

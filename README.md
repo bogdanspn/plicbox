@@ -49,8 +49,13 @@ Passwords and Google tokens live in Windows Credential Manager (`Plicbox/account
 
 ### Google accounts (Gmail and Google Workspace)
 
-Detected automatically, including custom domains on Workspace (via MX records). They sign in with Google in the
-browser (OAuth), through **your own** Google Cloud OAuth client. One-time setup:
+Detected automatically, including custom domains on Workspace (via MX records). With the client built into releases,
+Gmail's mail uses an app password: Google's mail scope needs a paid security assessment every year, so the built-in
+client doesn't ask for it (`GoogleAuth.MailScopeApproved`). Plicbox opens Google's app password page for the account and
+picks the password up from the clipboard when it's copied there. Calendar, contacts and tasks are a separate, optional
+Google sign-in (without the mail scope), offered right after the account is added and in Accounts.
+
+With **your own** Google Cloud OAuth client, mail signs in with Google too. One-time setup:
 
 1. [Google Cloud Console](https://console.cloud.google.com/projectcreate): create a project, e.g. "Plicbox".
 2. APIs & Services > Library > **Gmail API** > Enable.

@@ -8,6 +8,8 @@ public interface IAccountRepository
     /// <summary>Saves editable settings (names, servers, signature, Bcc). Order and default are set separately.</summary>
     Task UpdateAsync(Account account, CancellationToken ct = default);
     Task SetDefaultAsync(long id, CancellationToken ct = default);
+    /// <summary>Changes how the account signs in (a Gmail account adding Google sign-in for calendar, contacts and tasks).</summary>
+    Task SetAuthAsync(long id, AuthKind auth, CancellationToken ct = default);
     Task SetOrderAsync(IReadOnlyList<long> idsInOrder, CancellationToken ct = default);
     Task DeleteAsync(long id, CancellationToken ct = default);
 }
@@ -151,4 +153,8 @@ public interface ICredentialStore
     void SaveSmtp(long accountId, string secret);
     string? GetSmtp(long accountId);
     void DeleteSmtp(long accountId);
+    /// <summary>The mail app password of a Google account whose calendar, contacts and tasks sign in with Google (its main secret is the Google token).</summary>
+    void SaveAppPassword(long accountId, string secret);
+    string? GetAppPassword(long accountId);
+    void DeleteAppPassword(long accountId);
 }

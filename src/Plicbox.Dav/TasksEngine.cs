@@ -59,7 +59,7 @@ public sealed class TasksEngine(
             try
             {
                 foreach (var account in await accounts.GetAllAsync(ct))
-                    if (account.Auth == AuthKind.GoogleOAuth && (accountId is null || accountId == account.Id))
+                    if (account.Auth.HasGoogleApis() && (accountId is null || accountId == account.Id))
                         await SyncAccountAsync(account, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
@@ -248,7 +248,7 @@ public sealed class TasksEngine(
     public async Task<TaskList> CreateListAsync(long? accountId, string title, CancellationToken ct = default)
     {
         TaskList list = new() { AccountId = accountId, Title = title, Updated = DateTimeOffset.UtcNow };
-        if (!_localOnly && accountId is { } id && await accounts.GetAsync(id, ct) is { Auth: AuthKind.GoogleOAuth } account)
+        if (!_localOnly && accountId is { } id && await accounts.GetAsync(id, ct) is { } account && account.Auth.HasGoogleApis())
             list = await api.CreateListAsync(account, title, ct);
         list = list with { Id = await repo.UpsertListAsync(list, ct) };
         Changed?.Invoke();
@@ -274,7 +274,7 @@ public sealed class TasksEngine(
         if (_localOnly) return null;
         var list = (await repo.GetListsAsync(ct)).FirstOrDefault(l => l.Id == listId);
         if (list is not { AccountId: { } accountId, RemoteId: { } remoteId }) return null;
-        return await accounts.GetAsync(accountId, ct) is { Auth: AuthKind.GoogleOAuth } account ? (account, remoteId) : null;
+        return await accounts.GetAsync(accountId, ct) is { } account && account.Auth.HasGoogleApis() ? (account, remoteId) : null;
     }
 
     private void SetStatus(long accountId, CalendarAccountStatus status)

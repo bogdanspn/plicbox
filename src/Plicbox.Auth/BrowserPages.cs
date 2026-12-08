@@ -22,6 +22,9 @@ internal static class BrowserPages
     /// </summary>
     public static string SignInFailed => Page(failed: true).Replace("{", "{{").Replace("}", "}}");
 
+    /// <summary>A sign-in that came back but couldn't be finished (served by Plicbox itself, so no braces doubled).</summary>
+    public static string NotFinished => Page(failed: true);
+
     private static string Page(bool failed)
     {
         static string E(string text) => WebUtility.HtmlEncode(text);
@@ -29,6 +32,30 @@ internal static class BrowserPages
         var okText = E(L.T("You can close this tab and return to Plicbox."));
         var failTitle = E(L.T("Sign-in didn't finish"));
         var failText = E(L.T("Nothing was changed. Close this tab and try again in Plicbox."));
+        var inner = $$"""
+              <h1 class="ok">{{okTitle}}</h1>
+              <p class="ok">{{okText}}</p>
+              <h1 class="failed">{{failTitle}}</h1>
+              <p class="failed">{{failText}}</p>
+              <p class="detail failed" id="detail"></p>
+            """;
+        var script = """
+            <script>
+              (function () {
+                var query = new URLSearchParams(location.search);
+                if (!query.has("error")) return;
+                document.getElementById("card").classList.add("fail");
+                document.getElementById("detail").textContent = query.get("error_description") || query.get("error");
+              })();
+            </script>
+            """;
+        return Shell(failed ? " fail" : "", inner, script);
+    }
+
+    /// <summary>The page around a card: the app's colours, the Plicbox logo with its badge, then <paramref name="inner"/>.</summary>
+    private static string Shell(string cardClass, string inner, string script)
+    {
+        static string E(string text) => WebUtility.HtmlEncode(text);
         return $$"""
             <!doctype html>
             <html lang="{{E(L.Language)}}">
@@ -63,7 +90,7 @@ internal static class BrowserPages
             </style>
             </head>
             <body>
-            <main class="card{{(failed ? " fail" : "")}}" id="card">
+            <main class="card{{cardClass}}" id="card">
               <div class="logo">
                 <svg class="mark" viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFAA3B"/><stop offset="1" stop-color="#EE7A0C"/></linearGradient></defs><path fill="url(#bg)" fill-rule="evenodd" d="M62 10H194A52 52 0 0 1 246 62V194A52 52 0 0 1 194 246H62A52 52 0 0 1 10 194V62A52 52 0 0 1 62 10ZM47 40H107A7 7 0 0 1 114 47V107A7 7 0 0 1 107 114H47A7 7 0 0 1 40 107V47A7 7 0 0 1 47 40ZM149 40H209A7 7 0 0 1 216 47V107A7 7 0 0 1 209 114H149A7 7 0 0 1 142 107V47A7 7 0 0 1 149 40ZM47 142H107A7 7 0 0 1 114 149V209A7 7 0 0 1 107 216H47A7 7 0 0 1 40 209V149A7 7 0 0 1 47 142Z"/></svg>
                 <span class="badge" aria-hidden="true">
@@ -71,21 +98,10 @@ internal static class BrowserPages
                   <svg class="failed" viewBox="0 0 12 12"><path d="M3.3 3.3 8.7 8.7M8.7 3.3 3.3 8.7" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></svg>
                 </span>
               </div>
-              <h1 class="ok">{{okTitle}}</h1>
-              <p class="ok">{{okText}}</p>
-              <h1 class="failed">{{failTitle}}</h1>
-              <p class="failed">{{failText}}</p>
-              <p class="detail failed" id="detail"></p>
+            {{inner}}
             </main>
             <div class="brand">Plicbox</div>
-            <script>
-              (function () {
-                var query = new URLSearchParams(location.search);
-                if (!query.has("error")) return;
-                document.getElementById("card").classList.add("fail");
-                document.getElementById("detail").textContent = query.get("error_description") || query.get("error");
-              })();
-            </script>
+            {{script}}
             </body>
             </html>
             """;

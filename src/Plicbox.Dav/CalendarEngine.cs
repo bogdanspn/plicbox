@@ -116,7 +116,7 @@ public sealed class CalendarEngine(
         try
         {
             foreach (var account in await accounts.GetAllAsync(ct))
-                if (account.Auth == AuthKind.GoogleOAuth && (accountId is null || accountId == account.Id))
+                if (account.Auth.HasGoogleApis() && (accountId is null || accountId == account.Id))
                     await SyncAccountAsync(account, ct);
         }
         finally
@@ -191,7 +191,7 @@ public sealed class CalendarEngine(
             var waiting = (await repo.GetPendingChangesAsync(ct)).Select(p => p.CalendarId).ToHashSet(); // keep what's shown until sent
             foreach (var cal in (await repo.GetCalendarsAsync(ct)).Where(c => c.IsVisible && !waiting.Contains(c.Id)))
             {
-                if (cal.AccountId is not { } accountId || byAccount.GetValueOrDefault(accountId) is not { Auth: AuthKind.GoogleOAuth } account) continue;
+                if (cal.AccountId is not { } accountId || byAccount.GetValueOrDefault(accountId) is not { } account || !account.Auth.HasGoogleApis()) continue;
                 var rc = new RemoteCalendar(cal, _defaultReminders.GetValueOrDefault(cal.Id));
                 await repo.ReplaceEventsAsync(cal.Id, from, to, await api.ListEventsAsync(account, rc, from, to, ct), ct);
             }
@@ -633,7 +633,7 @@ public sealed class CalendarEngine(
     public async Task QuickAddAsync(string text, CancellationToken ct = default)
     {
         var all = await accounts.GetAllAsync(ct);
-        var account = all.FirstOrDefault(a => a.IsDefault && a.Auth == AuthKind.GoogleOAuth) ?? all.FirstOrDefault(a => a.Auth == AuthKind.GoogleOAuth)
+        var account = all.FirstOrDefault(a => a.IsDefault && a.Auth.HasGoogleApis()) ?? all.FirstOrDefault(a => a.Auth.HasGoogleApis())
             ?? throw new InvalidOperationException(L.T("Quick add needs a Google account."));
         var cal = (await repo.GetCalendarsAsync(ct)).FirstOrDefault(c => c.AccountId == account.Id && c.IsPrimary)
             ?? throw new InvalidOperationException(L.T("Your calendars haven't been loaded yet. Try again in a moment."));
@@ -666,7 +666,7 @@ public sealed class CalendarEngine(
         var to = Window.From;
         var from = to.AddYears(-5);
         var lookups = (await repo.GetCalendarsAsync(ct))
-            .Where(c => c.AccountId is { } id && byAccount.GetValueOrDefault(id) is { Auth: AuthKind.GoogleOAuth })
+            .Where(c => c.AccountId is { } id && byAccount.GetValueOrDefault(id) is { } owner && owner.Auth.HasGoogleApis())
             .Select(async c =>
             {
                 try

@@ -209,5 +209,8 @@ public sealed class OutboxTests : IAsyncLifetime
         public void SaveSmtp(long accountId, string secret) { }
         public string? GetSmtp(long accountId) => null;
         public void DeleteSmtp(long accountId) { }
+        public void SaveAppPassword(long accountId, string secret) { }
+        public string? GetAppPassword(long accountId) => null;
+        public void DeleteAppPassword(long accountId) { }
     }
 }

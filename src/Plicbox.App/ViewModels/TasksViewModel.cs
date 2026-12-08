@@ -302,7 +302,7 @@ public sealed partial class TasksViewModel : ObservableObject
         {
             var accounts = await _accounts.GetAllAsync();
             _accountNames = accounts.ToDictionary(a => a.Id, a => a.SidebarTitle);
-            ListPlaces = [.. accounts.Where(a => a.Auth == AuthKind.GoogleOAuth).OrderBy(a => a.SortOrder)
+            ListPlaces = [.. accounts.Where(a => a.Auth.HasGoogleApis()).OrderBy(a => a.SortOrder)
                 .Select(a => new Option<long?>(a.Id, a.SidebarTitle)), new Option<long?>(null, L.T("On this computer"))];
             await _engine.EnsureLocalListAsync(); // "My Tasks" on this computer is always there
             _taskLists = (await _engine.GetListsAsync()).ToList();
@@ -984,7 +984,7 @@ public sealed partial class TasksViewModel : ObservableObject
     private async Task FixBanner()
     {
         if (_bannerAccountId is not { } id) return;
-        if (BannerAction == L.T("Allow access") && await _accounts.GetAsync(id) is { } account) await _dialogs.SignInAgainAsync(account);
+        if (BannerAction == L.T("Allow access") && await _accounts.GetAsync(id) is { } account) await _dialogs.SignInAgainAsync(account, googleServices: true);
         _engine.RequestSync(id);
     }
 

@@ -148,5 +148,9 @@ public sealed class YahooAuthTests
         public void SaveSmtp(long accountId, string secret) => _secrets[-accountId] = secret;
         public string? GetSmtp(long accountId) => _secrets.GetValueOrDefault(-accountId);
         public void DeleteSmtp(long accountId) => _secrets.Remove(-accountId);
+        private readonly Dictionary<long, string> _appPasswords = [];
+        public void SaveAppPassword(long accountId, string secret) => _appPasswords[accountId] = secret;
+        public string? GetAppPassword(long accountId) => _appPasswords.GetValueOrDefault(accountId);
+        public void DeleteAppPassword(long accountId) => _appPasswords.Remove(accountId);
     }
 }

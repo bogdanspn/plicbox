@@ -121,7 +121,7 @@ public sealed class MailConnector(ICredentialStore credentials, GoogleAuth? goog
     /// <summary>Ends Plicbox's access at the account's provider (Google, Yahoo; Microsoft offers no way to). False when it couldn't.</summary>
     public async Task<bool> EndAccessAsync(Account a) => a.Auth switch
     {
-        AuthKind.GoogleOAuth => google is not null && await google.EndAccessAsync(a.Id, a.Email),
+        AuthKind.GoogleOAuth or AuthKind.GoogleAppPassword => google is not null && await google.EndAccessAsync(a.Id, a.Email),
         AuthKind.YahooOAuth => yahoo is not null && await yahoo.EndAccessAsync(a.Id),
         _ => false,
     };
@@ -146,7 +146,8 @@ public sealed class MailConnector(ICredentialStore credentials, GoogleAuth? goog
                 throw new AuthenticationException(ex.Message, ex);
             }
         }
-        var password = credentials.Get(a.Id)
+        // A Google account with an app password keeps its Google token as the main secret, for calendar, contacts and tasks.
+        var password = (a.Auth == AuthKind.GoogleAppPassword ? credentials.GetAppPassword(a.Id) : credentials.Get(a.Id))
             ?? throw new AuthenticationException(L.F("No password is saved for {0}. Right-click the account and choose \"Sign in again\".", a.Email));
         return new MailLogin(a.Username, password);
     }

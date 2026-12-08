@@ -3,7 +3,20 @@ namespace Plicbox.Core;
 // Stored as numbers: new kinds go at the end.
 public enum ProviderKind { Imap, Gmail, ICloud, Yahoo, Microsoft }
 
-public enum AuthKind { Password, GoogleOAuth, MicrosoftOAuth, YahooOAuth }
+/// <summary>
+/// How an account signs in. GoogleAppPassword: Gmail's mail with an app password (Google's mail scope needs a paid
+/// security assessment every year), while calendar, contacts and tasks sign in with Google. Stored as numbers: new kinds go at the end.
+/// </summary>
+public enum AuthKind { Password, GoogleOAuth, MicrosoftOAuth, YahooOAuth, GoogleAppPassword }
+
+public static class AuthKinds
+{
+    /// <summary>Signs in to the mail servers with a password (an app password included), not a token.</summary>
+    public static bool MailUsesPassword(this AuthKind auth) => auth is AuthKind.Password or AuthKind.GoogleAppPassword;
+
+    /// <summary>Has a Google sign-in, so Google Calendar, Contacts and Tasks can sync.</summary>
+    public static bool HasGoogleApis(this AuthKind auth) => auth is AuthKind.GoogleOAuth or AuthKind.GoogleAppPassword;
+}
 
 /// <summary>Outbox is kept on this computer only (mail waiting to go out); every other role is a server folder's.</summary>
 public enum FolderRole { Other, Inbox, Sent, Drafts, Trash, Junk, Archive, All, Snoozed, Outbox }

@@ -364,6 +364,51 @@ public sealed class MailHelpersTests
     }
 
     [Fact]
+    public void A_rejected_Google_app_password_says_how_to_get_a_new_one()
+    {
+        var rejected = new MailKit.Security.AuthenticationException();
+        var why = AccountDiscovery.Explain(rejected, "imap.gmail.com", AuthKind.GoogleAppPassword);
+        Assert.Contains("app password", why);
+        Assert.Contains("Sign in again", why);
+    }
+
+    [Fact]
+    public void A_Google_account_with_an_app_password_signs_in_to_mail_with_it_and_to_calendar_with_Google()
+    {
+        Assert.True(AuthKind.GoogleAppPassword.MailUsesPassword());
+        Assert.True(AuthKind.GoogleAppPassword.HasGoogleApis());
+        Assert.False(AuthKind.GoogleOAuth.MailUsesPassword());
+        Assert.True(AuthKind.GoogleOAuth.HasGoogleApis());
+        Assert.False(AuthKind.Password.HasGoogleApis());
+        Assert.Equal(4, (int)AuthKind.GoogleAppPassword); // stored as a number: never renumbered
+    }
+
+    [Theory]
+    [InlineData("abcd efgh ijkl mnop", "abcdefghijklmnop")]
+    [InlineData("  abcd efgh ijkl mnop\r\n", "abcdefghijklmnop")]
+    [InlineData("abcd\u00A0efgh\u00A0ijkl\u00A0mnop", "abcdefghijklmnop")]
+    [InlineData("abcdefghijklmnop", "abcdefghijklmnop")]
+    public void A_copied_Google_app_password_is_recognised(string copied, string expected) =>
+        Assert.Equal(expected, Plicbox.Auth.GoogleAppPasswords.Read(copied));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("abcd efgh ijkl")]
+    [InlineData("abcd efgh ijkl mnop qrst")]
+    [InlineData("ABCD EFGH IJKL MNOP")]
+    [InlineData("abcd efgh ijkl mn0p")]
+    [InlineData("https://myaccount.google.com/apppasswords")]
+    public void Other_copied_text_is_not_taken_for_an_app_password(string? copied) =>
+        Assert.Null(Plicbox.Auth.GoogleAppPasswords.Read(copied));
+
+    [Fact]
+    public void Google_app_password_page_opens_as_the_account()
+    {
+        Assert.Equal("https://myaccount.google.com/apppasswords?authuser=you%2Bwork%40gmail.com", Plicbox.Auth.GoogleAppPasswords.PageUrl("you+work@gmail.com"));
+    }
+
+    [Fact]
     public void Outlook_turning_down_a_fresh_token_is_not_a_reason_to_sign_in_again()
     {
         var outlook = new Account { DisplayName = "A", Email = "a@outlook.com", Username = "a@outlook.com", ImapHost = "outlook.office365.com", SmtpHost = "smtp-mail.outlook.com", Auth = AuthKind.MicrosoftOAuth };

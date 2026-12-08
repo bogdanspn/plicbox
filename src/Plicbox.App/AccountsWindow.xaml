@@ -248,6 +248,7 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <TextBlock Style="{StaticResource FormLabel}" Text="{local:T 'Host:'}" />
                                 <TextBox Grid.Column="1" Style="{StaticResource FormBox}" Text="{Binding ImapHost, UpdateSourceTrigger=PropertyChanged}" />
@@ -267,6 +268,11 @@
                                     <Button Content="{local:T 'Sign in again…'}" Margin="16,0,0,0" Padding="12,4"
                                             Command="{Binding DataContext.SignInAgainCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
                                 </StackPanel>
+                                <!-- A Gmail account with an app password: calendar, contacts and tasks need Google sign-in -->
+                                <Button Grid.Row="5" Grid.Column="1" HorizontalAlignment="Left" Margin="0,0,0,8" Padding="12,4"
+                                        Content="{local:T 'Sync calendar, contacts and tasks…'}"
+                                        Command="{Binding DataContext.ConnectGoogleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Visibility="{Binding CanConnectGoogle, Converter={StaticResource BoolToVisibility}}" />
                             </Grid>
 
                             <Border Style="{StaticResource SectionHeader}"><TextBlock Text="{local:T 'Sync options'}" Foreground="{DynamicResource SecondaryTextBrush}" /></Border>
@@ -376,7 +382,7 @@
                         </Grid>
 
                         <Border Style="{StaticResource SectionHeader}"><TextBlock Text="{local:T 'Sign-in'}" Foreground="{DynamicResource SecondaryTextBrush}" /></Border>
-                        <Grid IsEnabled="{Binding IsGoogle, Converter={StaticResource InverseBool}}">
+                        <Grid IsEnabled="{Binding IsGoogleAccount, Converter={StaticResource InverseBool}}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="150" />
                                 <ColumnDefinition />

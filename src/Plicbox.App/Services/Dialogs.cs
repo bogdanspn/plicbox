@@ -85,19 +85,32 @@ public sealed class Dialogs(IServiceProvider services)
     }
 
     /// <summary>Re-authenticates an account: Google and Microsoft open the browser, password accounts ask for the new password.</summary>
+    /// <param name="googleServices">For calendar, contacts or tasks: a Google account whose mail uses an app password signs in
+    /// with Google again; otherwise it's its mail that needs a new app password.</param>
     /// <returns>True when a new sign-in was saved.</returns>
-    public async Task<bool> SignInAgainAsync(Account account)
+    public async Task<bool> SignInAgainAsync(Account account, bool googleServices = false)
     {
         try
         {
+            // As saved now: the caller's copy may predate the account signing in with Google for calendar, contacts and tasks.
+            account = await services.GetRequiredService<IAccountRepository>().GetAsync(account.Id) ?? account;
             string? secret;
             string email;
             switch (account.Auth)
             {
                 case AuthKind.GoogleOAuth:
-                    var google = await services.GetRequiredService<GoogleAuth>().SignInAsync(account.Email, CancellationToken.None);
+                    // It reads its mail with the token, so the mail scope is asked for again even while new accounts go without it.
+                    var google = await services.GetRequiredService<GoogleAuth>().SignInAsync(account.Email, mail: true, CancellationToken.None);
                     (secret, email) = (google.TokenJson, google.Email);
                     break;
+                case AuthKind.GoogleAppPassword when googleServices:
+                    var forServices = await services.GetRequiredService<GoogleAuth>().SignInAsync(account.Email, mail: false, CancellationToken.None);
+                    (secret, email) = (forServices.TokenJson, forServices.Email);
+                    break;
+                case AuthKind.GoogleAppPassword:
+                    if (AskAppPassword(account.Email) is not { } appPassword) return false;
+                    services.GetRequiredService<MailEngine>().UpdateAppPassword(account.Id, appPassword);
+                    return true;
                 case AuthKind.MicrosoftOAuth:
                     var microsoft = await services.GetRequiredService<MicrosoftAuth>().SignInAsync(account.Email, CancellationToken.None);
                     (secret, email) = (microsoft.AccountKey, microsoft.Email);
@@ -107,7 +120,9 @@ public sealed class Dialogs(IServiceProvider services)
                     (secret, email) = (yahoo.TokenJson, yahoo.Email);
                     break;
                 default:
-                    (secret, email) = (AskPassword(account.Email), account.Email);
+                    // Gmail takes only an app password from mail apps: offer Google's page for a new one.
+                    var gmail = account.Provider == ProviderKind.Gmail;
+                    (secret, email) = (gmail ? AskAppPassword(account.Email) : AskPassword(account.Email), account.Email);
                     break;
             }
             if (!string.Equals(email, account.Email, StringComparison.OrdinalIgnoreCase))
@@ -188,6 +203,81 @@ public sealed class Dialogs(IServiceProvider services)
         }
         var window = ActivatorUtilities.CreateInstance<ComposeWindow>(services, draft, account);
         window.Show();
+    }
+
+    /// <summary>
+    /// A Gmail account that reads its mail with an app password signs in with Google too, for calendar, contacts and
+    /// tasks. Opens the browser; throws with a message to show when it doesn't work out.
+    /// </summary>
+    public async Task ConnectGoogleServicesAsync(Account account, CancellationToken ct = default)
+    {
+        var signIn = await services.GetRequiredService<GoogleAuth>().SignInAsync(account.Email, mail: false, ct);
+        if (!string.Equals(signIn.Email, account.Email, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(L.F("You signed in as {0}, but this account is {1}.", signIn.Email, account.Email));
+        await services.GetRequiredService<MailEngine>().ConnectGoogleServicesAsync(account, signIn.TokenJson, ct);
+        services.GetRequiredService<Dav.CalendarEngine>().RequestSync(account.Id);
+        services.GetRequiredService<Dav.ContactsEngine>().RequestSync(account.Id);
+        services.GetRequiredService<Dav.TasksEngine>().RequestSync(account.Id);
+    }
+
+    /// <summary>
+    /// Asks for a new Google app password: one button opens Google's page for making one, as this account, and the
+    /// password is taken as soon as it's copied there (or pasted here). Null when cancelled.
+    /// </summary>
+    public string? AskAppPassword(string email)
+    {
+        var box = new System.Windows.Controls.PasswordBox { Margin = new Thickness(0, 6, 0, 0) };
+        var ok = new System.Windows.Controls.Button { Content = L.T("Save"), IsDefault = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(12, 5, 12, 5) };
+        var cancel = new System.Windows.Controls.Button { Content = L.T("Cancel"), IsCancel = true, MinWidth = 90, Padding = new Thickness(12, 5, 12, 5) };
+        var buttons = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
+        buttons.Children.Add(ok);
+        buttons.Children.Add(cancel);
+        var create = new System.Windows.Controls.Button
+        {
+            Content = new System.Windows.Controls.TextBlock { Text = L.F("Create an app password for {0}", email), TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center },
+            Margin = new Thickness(0, 12, 0, 0), Padding = new Thickness(14, 9, 14, 9), Cursor = System.Windows.Input.Cursors.Hand,
+        };
+        create.Click += (_, _) => Process.Start(new ProcessStartInfo(GoogleAppPasswords.PageUrl(email)) { UseShellExecute = true });
+        System.Windows.Controls.TextBlock Text(string text, double size, double top, bool muted = false)
+        {
+            var block = new System.Windows.Controls.TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = size, Margin = new Thickness(0, top, 0, 0) };
+            if (muted) block.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "MutedTextBrush");
+            return block;
+        }
+        var panel = new System.Windows.Controls.StackPanel { Margin = new Thickness(24) };
+        panel.Children.Add(Text(L.F("{0} needs a new app password for mail.", email), 14, 0));
+        panel.Children.Add(create);
+        panel.Children.Add(Text(L.T("On Google's page, type Plicbox as the app name and select Create. Then copy the 16-letter password: Plicbox picks it up by itself and finishes."), 13, 10));
+        panel.Children.Add(Text(L.T("Not signed in to that account in your browser? Google asks you to sign in first, then shows the page."), 12, 4, muted: true));
+        panel.Children.Add(Text(L.T("App password (or paste it here)"), 14, 14));
+        panel.Children.Add(box);
+        panel.Children.Add(buttons);
+        var window = new Window
+        {
+            Title = L.T("Sign in again"), Icon = WindowIcons.SignIn, Content = panel, Owner = Owner, Width = 460, SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
+            FontFamily = (System.Windows.Media.FontFamily)Application.Current.Resources["UiFont"], FontSize = 14,
+        };
+        string Typed() => new(box.Password.Where(c => !char.IsWhiteSpace(c)).ToArray());
+        ok.Click += (_, _) => window.DialogResult = Typed().Length > 0;
+        ClipboardWatch? watch = null;
+        window.Loaded += (_, _) =>
+        {
+            create.Focus();
+            // Copied on Google's page: take it and close, nothing to type or click.
+            watch = new ClipboardWatch(window, text =>
+            {
+                if (GoogleAppPasswords.Read(text) is not { } copied || !window.IsVisible) return;
+                box.Password = copied;
+                window.DialogResult = true;
+            });
+        };
+        window.Closed += (_, _) => watch?.Dispose();
+        if (window.ShowDialog() != true) return null;
+        var appPassword = Typed();
+        ClipboardWatch.ClearIf(text => GoogleAppPasswords.Read(text) == appPassword);
+        if (Owner is { IsActive: false } owner) Foreground.Bring(owner); // copied in the browser: back to Plicbox
+        return appPassword;
     }
 
     /// <summary>Asks for a new password; null when cancelled.</summary>

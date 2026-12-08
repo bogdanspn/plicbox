@@ -47,7 +47,7 @@
                             <Path Fill="#34A853" Data="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
                         </Canvas>
                     </Viewbox>
-                    <TextBlock Text="{local:T 'Sign in with Google'}" FontSize="15" VerticalAlignment="Center" />
+                    <TextBlock x:Name="GoogleQuickText" Text="{local:T 'Sign in with Google'}" FontSize="15" VerticalAlignment="Center" />
                 </StackPanel>
             </Button>
             <TextBlock x:Name="GoogleHint" Style="{StaticResource Hint}" Text="{local:T 'Gmail and Google Workspace (including your own domain)'}" HorizontalAlignment="Center" Margin="0,6,0,0" />
@@ -111,6 +111,33 @@
             <TextBlock Margin="0,10,0,0" FontSize="13">
                 <Hyperlink Click="UseAppPassword_Click" Style="{StaticResource QuietLink}"><Run Text="{local:T 'Use an app password instead'}" /></Hyperlink>
             </TextBlock>
+        </StackPanel>
+
+        <!-- Step 2e: Gmail's mail by app password (one button to Google's page; the password is taken when it's copied there) -->
+        <StackPanel x:Name="StepGoogleMail" Visibility="Collapsed" Margin="0,14,0,0">
+            <Border Background="{DynamicResource InfoFillBrush}" BorderBrush="{DynamicResource InfoStrokeBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                <TextBlock x:Name="GoogleMailIntro" TextWrapping="Wrap" />
+            </Border>
+            <!-- 1: Google offers app passwords only with 2-Step Verification on -->
+            <TextBlock Style="{StaticResource Step}" Margin="0,14,0,0"
+                       Text="{local:T '1.  Turn on 2-Step Verification for the account: Google offers app passwords only after that. Already on? Go to step 2.'}" />
+            <Button Click="OpenTwoStep_Click" Margin="0,8,0,0" Padding="12,6" Cursor="Hand" HorizontalAlignment="Left"
+                    Content="{local:T 'Turn on 2-Step Verification'}" />
+            <!-- 2: the app password itself, taken from the clipboard when it's copied on Google's page -->
+            <TextBlock Style="{StaticResource Step}" Margin="0,16,0,0"
+                       Text="{local:T '2.  Create the app password. On Google\'s page, type Plicbox as the app name and select Create, then copy the 16-letter password: Plicbox picks it up by itself and finishes.'}" />
+            <Button x:Name="AppPasswordButton" Click="OpenAppPasswordPage_Click" Margin="0,8,0,0" Padding="14,10" Cursor="Hand"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                <TextBlock x:Name="AppPasswordButtonText" FontSize="15" TextWrapping="Wrap" TextAlignment="Center" />
+            </Button>
+            <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0"
+                       Text="{local:T 'Not signed in to that account in your browser? Google asks you to sign in first, then shows the page.'}" />
+            <TextBlock Style="{StaticResource FieldLabel}" Text="{local:T 'App password (or paste it here)'}" />
+            <PasswordBox x:Name="AppPasswordBox" />
+            <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0"
+                       Text="{local:T 'Google still says the setting isn\'t available? 2-Step Verification may use only passkeys or security keys: add Google Authenticator or a phone number too. In work and school accounts, the admin can also turn app passwords off.'}" />
+            <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0"
+                       Text="{local:T 'Why not Sign in with Google? For mail, Google asks every app that signs in that way to pay for a security audit every year. Plicbox is free and has no servers of its own, so it uses an app password, Gmail\'s own option for mail apps. You can remove it any time on the same Google page.'}" />
         </StackPanel>
 
         <!-- Step 2c: Microsoft (Outlook.com, Hotmail, Microsoft 365) -->
@@ -213,10 +240,29 @@
         </StackPanel>
 
         <!-- Step 3: done (added, or an existing account signed in again) -->
-        <Border x:Name="StepDone" Visibility="Collapsed" Margin="0,14,0,0" Background="{DynamicResource InfoFillBrush}"
-                BorderBrush="{DynamicResource InfoStrokeBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12">
-            <TextBlock x:Name="DoneText" TextWrapping="Wrap" />
-        </Border>
+        <StackPanel x:Name="StepDone" Visibility="Collapsed" Margin="0,14,0,0">
+            <Border Background="{DynamicResource InfoFillBrush}" BorderBrush="{DynamicResource InfoStrokeBrush}" BorderThickness="1" CornerRadius="6" Padding="14,12">
+                <TextBlock x:Name="DoneText" TextWrapping="Wrap" />
+            </Border>
+            <!-- A Gmail account added with an app password: calendar, contacts and tasks need Google sign-in, if wanted -->
+            <StackPanel x:Name="ConnectGooglePanel" Visibility="Collapsed" Margin="0,14,0,0">
+                <Button Click="ConnectGoogle_Click" Padding="14,10" Cursor="Hand" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Viewbox Width="20" Height="20" Margin="0,0,12,0" VerticalAlignment="Center">
+                            <Canvas Width="48" Height="48">
+                                <Path Fill="#EA4335" Data="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                                <Path Fill="#4285F4" Data="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                                <Path Fill="#FBBC05" Data="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                                <Path Fill="#34A853" Data="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="{local:T 'Also sync Calendar, Contacts and Tasks'}" FontSize="15" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,6,0,0" HorizontalAlignment="Center" TextAlignment="Center"
+                           Text="{local:T 'Google may warn that it hasn\'t verified Plicbox yet: choose Advanced > Go to Plicbox.'}" />
+            </StackPanel>
+        </StackPanel>
 
     </StackPanel>
     </ScrollViewer>

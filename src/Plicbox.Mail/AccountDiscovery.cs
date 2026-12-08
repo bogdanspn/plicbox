@@ -37,6 +37,9 @@ public sealed class AccountDiscovery(HttpClient http, ILogger<AccountDiscovery> 
     /// </summary>
     public static readonly DiscoveredSettings MicrosoftPersonal = Microsoft with { SmtpHost = "smtp-mail.outlook.com" };
 
+    /// <summary>Gmail's servers for a Google address (Gmail itself or Google Workspace on any domain).</summary>
+    public static DiscoveredSettings Gmail(string email) => new(ProviderKind.Gmail, "imap.gmail.com", 993, "smtp.gmail.com", 465, email, "Google");
+
     private static readonly Dictionary<string, DiscoveredSettings> Known = new(StringComparer.OrdinalIgnoreCase)
     {
         ["gmail.com"] = new(ProviderKind.Gmail, "imap.gmail.com", 993, "smtp.gmail.com", 465, "%EMAILADDRESS%", "built-in"),
@@ -381,6 +384,9 @@ public sealed class AccountDiscovery(HttpClient http, ILogger<AccountDiscovery> 
     {
         AuthenticationException { InnerException: SignInRequiredException s } => s.Message,
         SignInRequiredException s => s.Message,
+        // Google ends app passwords when the account's password is changed (and when the user deletes one).
+        AuthenticationException when auth == AuthKind.GoogleAppPassword =>
+            L.T("Google turned down the app password. Google ends app passwords when the account's password changes. Create a new one with Sign in again."),
         AuthenticationException when auth == AuthKind.Password && HelpFor(host) is { AppPassword: true } help =>
             L.F("{0} turned down the password. Mail apps need an app password there, not your normal password.", help.Name),
         AuthenticationException when auth == AuthKind.Password && HelpFor(host) is { } help =>
@@ -389,7 +395,7 @@ public sealed class AccountDiscovery(HttpClient http, ILogger<AccountDiscovery> 
         AuthenticationException a when a.Message.Contains("SmtpClientAuthentication is disabled", StringComparison.OrdinalIgnoreCase) =>
             L.T("Outlook won't let mail apps send from this account: Microsoft has switched it off for the mailbox. Send it from outlook.com instead."),
         // Signed in with Google or Microsoft: no password involved, the mail server turned the sign-in down.
-        AuthenticationException when auth != AuthKind.Password =>
+        AuthenticationException when !auth.MailUsesPassword() =>
             L.T("The mail server turned down the sign-in. Sign in again, and check that mail apps (IMAP) are allowed for this account."),
         AuthenticationException => L.T("The server rejected the user name or password."),
         SslHandshakeException ssl when CertificateHost(ssl, host) is { } real =>

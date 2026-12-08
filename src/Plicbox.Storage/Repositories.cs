@@ -63,6 +63,12 @@ public sealed class AccountRepository(Database db) : IAccountRepository
             """, a, cancellationToken: ct));
     }
 
+    public async Task SetAuthAsync(long id, AuthKind auth, CancellationToken ct = default)
+    {
+        using var conn = db.Open();
+        await conn.ExecuteAsync(new CommandDefinition("UPDATE accounts SET auth = @auth WHERE id = @id", new { id, auth }, cancellationToken: ct));
+    }
+
     public async Task SetDefaultAsync(long id, CancellationToken ct = default)
     {
         using var conn = db.Open();

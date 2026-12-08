@@ -59,7 +59,9 @@
   <table>
     <thead><tr><th>Provider</th><th>How you sign in</th></tr></thead>
     <tbody>
-      <tr><td>Gmail, Google Workspace</td><td>Sign in with Google. Mail, calendar, contacts and tasks all sync.</td></tr>
+      <tr><td>Gmail, Google Workspace</td><td>An app password for mail: Plicbox opens Google's page for your account and takes the
+        password as soon as you copy it there (app passwords need 2-Step Verification). Calendar, contacts and tasks sync too
+        once you sign in with Google, right after adding the account or later in Accounts.</td></tr>
       <tr><td>Outlook.com, Hotmail, Microsoft 365</td><td>Sign in with Microsoft. Mail only. Some work accounts need their IT
         administrator to approve Plicbox first.</td></tr>
       <tr><td>iCloud, Yahoo, AOL, Fastmail</td><td>An app password, created on the provider's website. Plicbox links to the page.</td></tr>
@@ -73,6 +75,13 @@
       <tr><td>Tuta</td><td>Doesn't work: Tuta offers no IMAP, so no outside mail app can connect.</td></tr>
     </tbody>
   </table>
+
+  <h3 id="gmail-app-password">Why an app password for Gmail?</h3>
+  <p>For mail, Google asks every app that uses Sign in with Google to pay an outside firm for a security audit, again every
+  year. Plicbox is free and has no servers of its own: your mail goes straight between your PC and Google. So it uses an
+  app password instead, Gmail's own option for mail apps. Google offers app passwords once 2-Step Verification is on for the
+  account. Each one is made for one app, and you can remove it any time on Google's app password page. Calendar, contacts
+  and tasks don't need the audit, so for them Plicbox can still use Sign in with Google.</p>
 
   <h2 id="setup">Adding an account</h2>
   <p>Type your address. Plicbox works out the rest, in this order, and stops at the first answer:</p>

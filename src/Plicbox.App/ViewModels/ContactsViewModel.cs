@@ -347,7 +347,7 @@ public sealed partial class ContactsViewModel : ObservableObject
             _own = accounts.SelectMany(a => a.Identities.Select(i => (i.Address, a.Id)).Append((a.Email, a.Id)))
                 .GroupBy(x => x.Item1, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Item2, StringComparer.OrdinalIgnoreCase);
             SaveTargets.Clear();
-            foreach (var a in accounts.Where(a => a.Auth == AuthKind.GoogleOAuth)) SaveTargets.Add(new Option<long?>(a.Id, $"Google ({a.SidebarTitle})"));
+            foreach (var a in accounts.Where(a => a.Auth.HasGoogleApis())) SaveTargets.Add(new Option<long?>(a.Id, $"Google ({a.SidebarTitle})"));
             SaveTargets.Add(new Option<long?>(null, L.T("On this computer")));
 
             var snapshot = await _peopleData.GetAsync();
@@ -1110,7 +1110,7 @@ public sealed partial class ContactsViewModel : ObservableObject
     private async Task FixBanner()
     {
         if (_bannerAccountId is not { } id) return;
-        if (BannerAction == L.T("Allow access") && await _accounts.GetAsync(id) is { } account) await _dialogs.SignInAgainAsync(account);
+        if (BannerAction == L.T("Allow access") && await _accounts.GetAsync(id) is { } account) await _dialogs.SignInAgainAsync(account, googleServices: true);
         _engine.RequestSync(id);
     }
 

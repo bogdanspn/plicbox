@@ -286,7 +286,7 @@ public sealed partial class CalendarViewModel : ObservableObject
         CalendarsById = calendars.ToDictionary(c => c.Id);
         HasCalendars = calendars.Count > 0;
         // Quick add asks Google to read the words, so it's there only with a Google account.
-        CanQuickAdd = DevShowQuickAdd || accounts.Values.Any(a => a.Auth == AuthKind.GoogleOAuth);
+        CanQuickAdd = DevShowQuickAdd || accounts.Values.Any(a => a.Auth.HasGoogleApis());
 
         Groups.Clear();
         // Accounts in their sidebar order, then the calendars kept on this computer.
@@ -497,7 +497,7 @@ public sealed partial class CalendarViewModel : ObservableObject
     {
         if (_bannerAccountId is not { } id) return;
         if (BannerAction == L.T("Allow access") && await _accounts.GetAsync(id) is { } account)
-            await _dialogs.SignInAgainAsync(account);
+            await _dialogs.SignInAgainAsync(account, googleServices: true);
         _engine.RequestSync(id);
     }
 

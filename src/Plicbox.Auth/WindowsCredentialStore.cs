@@ -27,6 +27,11 @@ public sealed class WindowsCredentialStore(string prefix = "Plicbox/account/", s
     public string? GetSmtp(long accountId) => GetOrAdopt(accountId + "/smtp");
     public void DeleteSmtp(long accountId) => DeleteBoth(accountId + "/smtp");
 
+    // A Google account's mail app password, when its calendar, contacts and tasks sign in with Google.
+    public void SaveAppPassword(long accountId, string secret) => SaveAt(prefix + accountId + "/app-password", secret);
+    public string? GetAppPassword(long accountId) => GetAt(prefix + accountId + "/app-password");
+    public void DeleteAppPassword(long accountId) => DeleteAt(prefix + accountId + "/app-password");
+
     private string? GetOrAdopt(string key)
     {
         var secret = GetAt(prefix + key);

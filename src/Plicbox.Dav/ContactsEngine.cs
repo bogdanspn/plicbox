@@ -59,7 +59,7 @@ public sealed class ContactsEngine(
             try
             {
                 foreach (var account in await accounts.GetAllAsync(ct))
-                    if (account.Auth == AuthKind.GoogleOAuth && (accountId is null || accountId == account.Id))
+                    if (account.Auth.HasGoogleApis() && (accountId is null || accountId == account.Id))
                         await SyncAccountAsync(account, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
@@ -249,7 +249,7 @@ public sealed class ContactsEngine(
 
     /// <summary>The Google account a contact's changes go to; null when it's kept only here (or in demo mode).</summary>
     private async Task<Account?> GoogleAccountOf(Contact contact, CancellationToken ct) =>
-        !_localOnly && contact.AccountId is { } accountId && await accounts.GetAsync(accountId, ct) is { Auth: AuthKind.GoogleOAuth } account ? account : null;
+        !_localOnly && contact.AccountId is { } accountId && await accounts.GetAsync(accountId, ct) is { } account && account.Auth.HasGoogleApis() ? account : null;
 
     private async Task<bool> HasPendingAsync(long accountId, CancellationToken ct) => (await repo.GetPendingChangesAsync(accountId, ct)).Count > 0;
 

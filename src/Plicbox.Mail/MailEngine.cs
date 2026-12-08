@@ -87,6 +87,7 @@ public sealed class MailEngine(
         foreach (var id in ids) bodies.Delete(id);
         credentials.Delete(accountId);
         credentials.DeleteSmtp(accountId);
+        credentials.DeleteAppPassword(accountId);
         return ended;
     }
 
@@ -110,6 +111,36 @@ public sealed class MailEngine(
     {
         credentials.Save(accountId, secret);
         RequestSync(accountId, userInitiated: true);
+    }
+
+    /// <summary>
+    /// A Gmail account that reads its mail with an app password signs in with Google too, for calendar, contacts and
+    /// tasks (or renews that sign-in). The app password moves to its own place and the Google token takes the main one;
+    /// the steps go in an order that leaves mail working wherever they stop.
+    /// </summary>
+    public async Task ConnectGoogleServicesAsync(Account account, string tokenJson, CancellationToken ct = default)
+    {
+        if (account.Auth == AuthKind.Password)
+        {
+            var appPassword = credentials.Get(account.Id)
+                ?? throw new InvalidOperationException(L.F("No password is saved for {0}. Right-click the account and choose \"Sign in again\".", account.Email));
+            credentials.SaveAppPassword(account.Id, appPassword);
+            await accounts.SetAuthAsync(account.Id, AuthKind.GoogleAppPassword, ct);
+            credentials.Save(account.Id, tokenJson);
+            if (_workers.TryRemove(account.Id, out var old)) await old.DisposeAsync();
+            if (await accounts.GetAsync(account.Id, ct) is { } saved) StartWorker(saved);
+            return;
+        }
+        if (account.Auth != AuthKind.GoogleAppPassword) throw new InvalidOperationException("Only Gmail accounts with an app password connect this way.");
+        credentials.Save(account.Id, tokenJson);
+    }
+
+    /// <summary>A new mail app password for a Google account (its old one was turned down) and retries straight away.</summary>
+    public void UpdateAppPassword(long accountId, string appPassword)
+    {
+        credentials.SaveAppPassword(accountId, appPassword);
+        RequestSync(accountId, userInitiated: true);
+        RetryOutbox(accountId);
     }
 
     /// <summary>The password for a separate outgoing login.</summary>

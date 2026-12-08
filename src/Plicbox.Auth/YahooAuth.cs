@@ -192,61 +192,20 @@ public sealed class YahooAuth(ICredentialStore credentials, HttpClient? http = n
             string? target;
             try
             {
-                target = await ReadRequestTargetAsync(stream, read.Token);
+                target = await Loopback.ReadRequestTargetAsync(stream, read.Token);
             }
             catch (Exception ex) when (ex is IOException or OperationCanceledException && !ct.IsCancellationRequested)
             {
                 continue;
             }
             var answer = target is not null && ParseCallback(target) is { } query && query.GetValueOrDefault("state") == state ? query : null;
-            await RespondAsync(stream, answer is null ? HttpStatusCode.NotFound : HttpStatusCode.OK, answer is null ? "" : BrowserPages.SignedIn, ct);
+            await Loopback.RespondAsync(stream, answer is null ? HttpStatusCode.NotFound : HttpStatusCode.OK, answer is null ? "" : BrowserPages.SignedIn, ct);
             if (answer is not null) return answer;
         }
     }
 
     /// <summary>The query of a request to <see cref="LoopbackPath"/>, or null for any other path.</summary>
-    internal static Dictionary<string, string>? ParseCallback(string target)
-    {
-        var q = target.IndexOf('?');
-        var path = q < 0 ? target : target[..q];
-        if (path != LoopbackPath) return null;
-        var query = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (q < 0) return query;
-        foreach (var pair in target[(q + 1)..].Split('&', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var eq = pair.IndexOf('=');
-            var key = Uri.UnescapeDataString((eq < 0 ? pair : pair[..eq]).Replace('+', ' '));
-            query[key] = eq < 0 ? "" : Uri.UnescapeDataString(pair[(eq + 1)..].Replace('+', ' '));
-        }
-        return query;
-    }
-
-    /// <summary>"GET /yahoo?code=… HTTP/1.1": the middle part. Reads only the request line (the headers aren't needed).</summary>
-    private static async Task<string?> ReadRequestTargetAsync(NetworkStream stream, CancellationToken ct)
-    {
-        var buffer = new byte[8192];
-        var length = 0;
-        while (length < buffer.Length)
-        {
-            var n = await stream.ReadAsync(buffer.AsMemory(length), ct);
-            if (n == 0) break;
-            length += n;
-            if (Array.IndexOf(buffer, (byte)'\n', 0, length) >= 0) break;
-        }
-        var line = Encoding.ASCII.GetString(buffer, 0, length).Split('\n')[0].TrimEnd('\r');
-        var parts = line.Split(' ');
-        return parts.Length == 3 && parts[0] == "GET" ? parts[1] : null;
-    }
-
-    private static async Task RespondAsync(NetworkStream stream, HttpStatusCode status, string html, CancellationToken ct)
-    {
-        var body = Encoding.UTF8.GetBytes(html);
-        var head = Encoding.ASCII.GetBytes(
-            $"HTTP/1.1 {(int)status} {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\n" +
-            "Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n");
-        await stream.WriteAsync(head, ct);
-        await stream.WriteAsync(body, ct);
-    }
+    internal static Dictionary<string, string>? ParseCallback(string target) => Loopback.ParseQuery(target, LoopbackPath);
 
     private async Task<TokenResponse> PostTokenAsync(Dictionary<string, string> form, string? email, CancellationToken ct)
     {

@@ -1,3 +1,6 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using Google.Apis.Auth;
 using Google.Apis.Auth.OAuth2;
 using Google.Apis.Auth.OAuth2.Flows;
@@ -9,7 +12,8 @@ using Plicbox.Core;
 namespace Plicbox.Auth;
 
 /// <summary>Who signed in, plus the token JSON to store for the account.</summary>
-public sealed record GoogleSignInResult(string TokenJson, string Email, string? Name);
+/// <param name="HasMail">Google granted Gmail's mail scope, so IMAP and SMTP can use the token (else mail needs an app password).</param>
+public sealed record GoogleSignInResult(string TokenJson, string Email, string? Name, bool HasMail);
 
 /// <summary>Thrown when an account needs the user to sign in again (revoked, expired or missing token).</summary>
 public class SignInRequiredException(string message, Exception? inner = null) : Exception(message, inner);
@@ -25,19 +29,54 @@ public sealed class GoogleSignInRequiredException(string message, Exception? inn
 /// </summary>
 public sealed class GoogleAuth(ICredentialStore credentials, string clientFilePath)
 {
-    /// <summary>
-    /// Full IMAP/SMTP access, plus the basic profile so the account can be added without typing anything.
-    /// Calendar and contacts scopes will be added with those features.
-    /// </summary>
-    public static readonly string[] Scopes =
-        ["https://mail.google.com/", "https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/contacts",
+    /// <summary>Gmail's IMAP and SMTP: the only scope they take a token for, and a restricted one.</summary>
+    public const string MailScope = "https://mail.google.com/";
+
+    /// <summary>Calendar, contacts and tasks, plus the basic profile so the account can be added without typing anything.</summary>
+    public static readonly string[] ApiScopes =
+        ["https://www.googleapis.com/auth/calendar", "https://www.googleapis.com/auth/contacts",
          "https://www.googleapis.com/auth/contacts.other.readonly", "https://www.googleapis.com/auth/tasks", "openid", "email", "profile"];
+
+    /// <summary>Everything, mail included.</summary>
+    public static readonly string[] Scopes = [MailScope, .. ApiScopes];
+
+    /// <summary>
+    /// Google has verified the built-in client for <see cref="MailScope"/>. That scope needs a paid security assessment
+    /// (CASA) every year, so until then new Google accounts sign in for calendar, contacts and tasks only and Gmail's mail
+    /// uses an app password. Accounts that already signed in with the mail scope keep it.
+    /// </summary>
+    public static bool MailScopeApproved => false;
+
+    /// <summary>A new sign-in asks for the mail scope: once Google approves it, or with the user's own client (their project, their limits).</summary>
+    public bool SignsInForMail => MailScopeApproved || HasOwnClient;
+
+    /// <summary>
+    /// A client file of the user's own Google project. A copy of the built-in client doesn't count (early setups saved
+    /// that one as the file too): it's still the one waiting for Google's verification.
+    /// </summary>
+    private bool HasOwnClient
+    {
+        get
+        {
+            if (!File.Exists(clientFilePath)) return false;
+            try
+            {
+                var own = GoogleClientSecrets.FromFile(clientFilePath).Secrets.ClientId;
+                using var builtIn = typeof(GoogleAuth).Assembly.GetManifestResourceStream(BuiltInClient);
+                return builtIn is null || own != GoogleClientSecrets.FromStream(builtIn).Secrets.ClientId;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or Newtonsoft.Json.JsonException)
+            {
+                return false;
+            }
+        }
+    }
 
     public static string DefaultClientFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Plicbox", "google-client.json");
 
-    // Browser sign-ins still waiting for the user, with the address each one asked for (null: any account).
-    private readonly List<(string? Email, TaskCompletionSource<GoogleSignInResult> Done)> _waiting = [];
+    // Browser sign-ins still waiting for the user, with the address each one asked for (null: any account) and whether for mail.
+    private readonly List<(string? Email, bool Mail, TaskCompletionSource<GoogleSignInResult> Done)> _waiting = [];
 
     private const string BuiltInClient = "google-client.json";
 
@@ -65,20 +104,21 @@ public sealed class GoogleAuth(ICredentialStore credentials, string clientFilePa
     /// and Add account each open a tab): whichever tab the user finishes also ends the others waiting for that
     /// account, or for any account, instead of leaving them waiting for a tab nobody will use.
     /// </summary>
-    public async Task<GoogleSignInResult> SignInAsync(string? email, CancellationToken ct)
+    /// <param name="mail">Ask for Gmail's mail scope too (an account that reads its mail with the token).</param>
+    public async Task<GoogleSignInResult> SignInAsync(string? email, bool mail, CancellationToken ct)
     {
-        (string? Email, TaskCompletionSource<GoogleSignInResult> Done) waiting = (email, new(TaskCreationOptions.RunContinuationsAsynchronously));
+        (string? Email, bool Mail, TaskCompletionSource<GoogleSignInResult> Done) waiting = (email, mail, new(TaskCreationOptions.RunContinuationsAsynchronously));
         lock (_waiting) _waiting.Add(waiting);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         try
         {
-            var own = BrowserSignInAsync(email, stop.Token);
+            var own = BrowserSignInAsync(email, mail, stop.Token);
             if (await Task.WhenAny(own, waiting.Done.Task) == own)
             {
                 var result = await own;
                 lock (_waiting)
-                    foreach (var (wanted, done) in _waiting)
-                        if (wanted is null || string.Equals(wanted, result.Email, StringComparison.OrdinalIgnoreCase))
+                    foreach (var (wanted, forMail, done) in _waiting)
+                        if (forMail == mail && (wanted is null || string.Equals(wanted, result.Email, StringComparison.OrdinalIgnoreCase)))
                             done.TrySetResult(result);
                 return result;
             }
@@ -91,35 +131,71 @@ public sealed class GoogleAuth(ICredentialStore credentials, string clientFilePa
         }
     }
 
-    private async Task<GoogleSignInResult> BrowserSignInAsync(string? email, CancellationToken ct)
+    /// <summary>Where the browser comes back to on the loopback port (any path works for a desktop client).</summary>
+    private const string LoopbackPath = "/authorize/";
+
+    private async Task<GoogleSignInResult> BrowserSignInAsync(string? email, bool mail, CancellationToken ct)
     {
-        var flow = CreateFlow(new NullDataStore(), email);
-        var receiver = new LocalServerCodeReceiver(BrowserPages.SignedIn);
-        var redirectUri = receiver.RedirectUri;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var redirectUri = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}{LoopbackPath}";
+        var flow = CreateFlow(new NullDataStore(), email, mail ? Scopes : ApiScopes);
 
         // PKCE: only this app, holding the verifier, can turn the code into tokens. State: the answer on the loopback
         // port belongs to this sign-in, not to a page that called it.
         var request = flow.CreateAuthorizationCodeRequest(redirectUri, out var codeVerifier);
         var state = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
         request.State = state;
-        var answer = await receiver.ReceiveCodeAsync(request, ct);
-        if (!string.IsNullOrEmpty(answer.Error)) throw new TokenResponseException(new TokenErrorResponse(answer));
-        if (answer.State != state || string.IsNullOrEmpty(answer.Code))
-            throw new GoogleSignInRequiredException(L.T("Google's answer didn't match this sign-in. Please try again."));
-        var token = await flow.ExchangeCodeForTokenAsync(email ?? "new-account", answer.Code, codeVerifier, redirectUri, ct);
-        if (string.IsNullOrEmpty(token.RefreshToken))
-            throw new GoogleSignInRequiredException(L.T("Google didn't grant offline access. Please try again."));
+        Process.Start(new ProcessStartInfo(request.Build().AbsoluteUri) { UseShellExecute = true });
 
-        var payload = await GoogleJsonWebSignature.ValidateAsync(token.IdToken, new GoogleJsonWebSignature.ValidationSettings
+        // The browser's request stays unanswered until the sign-in is through, so its tab can say whether it worked.
+        var (client, answer) = await Loopback.WaitAsync(listener, LoopbackPath, state, ct);
+        using (client)
         {
-            Audience = [LoadClient().ClientId],
-        });
-        if (payload.EmailVerified != true || string.IsNullOrEmpty(payload.Email))
-            throw new GoogleSignInRequiredException(L.T("Google didn't confirm the account's email address."));
+            var page = BrowserPages.NotFinished;
+            try
+            {
+                if (answer.GetValueOrDefault("error") is { Length: > 0 } error)
+                {
+                    page = BrowserPages.SignedIn; // shows Google's error itself, from its address
+                    throw new TokenResponseException(new TokenErrorResponse
+                    {
+                        Error = error, ErrorDescription = answer.GetValueOrDefault("error_description"), ErrorUri = answer.GetValueOrDefault("error_uri"),
+                    });
+                }
+                if (answer.GetValueOrDefault("code") is not { Length: > 0 } code)
+                    throw new GoogleSignInRequiredException(L.T("Google's answer didn't match this sign-in. Please try again."));
+                var token = await flow.ExchangeCodeForTokenAsync(email ?? "new-account", code, codeVerifier, redirectUri, ct);
+                if (string.IsNullOrEmpty(token.RefreshToken))
+                    throw new GoogleSignInRequiredException(L.T("Google didn't grant offline access. Please try again."));
 
-        // The ID token is only needed once; dropping it keeps the stored secret under Credential Manager's size limit.
-        token.IdToken = null;
-        return new GoogleSignInResult(NewtonsoftJsonSerializer.Instance.Serialize(token), payload.Email, payload.Name);
+                var payload = await GoogleJsonWebSignature.ValidateAsync(token.IdToken, new GoogleJsonWebSignature.ValidationSettings
+                {
+                    Audience = [LoadClient().ClientId],
+                });
+                if (payload.EmailVerified != true || string.IsNullOrEmpty(payload.Email))
+                    throw new GoogleSignInRequiredException(L.T("Google didn't confirm the account's email address."));
+
+                // Each scope has its own box on Google's consent page, so the mail one may not have been granted.
+                var hasMail = (token.Scope ?? "").Split(' ').Contains(MailScope);
+
+                // The ID token is only needed once; dropping it keeps the stored secret under Credential Manager's size limit.
+                token.IdToken = null;
+                var result = new GoogleSignInResult(NewtonsoftJsonSerializer.Instance.Serialize(token), payload.Email, payload.Name, hasMail);
+                page = BrowserPages.SignedIn;
+                return result;
+            }
+            finally
+            {
+                // The tab gets its page however this ended (a closed tab or a cancelled sign-in has nobody to show it to).
+                try
+                {
+                    using var write = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    await Loopback.RespondAsync(client.GetStream(), HttpStatusCode.OK, page, write.Token);
+                }
+                catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException or SocketException) { }
+            }
+        }
     }
 
     /// <summary>A valid access token for the account, refreshing (and persisting) it when expired.</summary>
@@ -171,10 +247,11 @@ public sealed class GoogleAuth(ICredentialStore credentials, string clientFilePa
         }
     }
 
-    private PkceGoogleAuthorizationCodeFlow CreateFlow(IDataStore store, string? email) => new(new GoogleAuthorizationCodeFlow.Initializer
+    // Refreshing keeps whatever the account was granted, whichever scopes are named here.
+    private PkceGoogleAuthorizationCodeFlow CreateFlow(IDataStore store, string? email, string[]? scopes = null) => new(new GoogleAuthorizationCodeFlow.Initializer
     {
         ClientSecrets = LoadClient(),
-        Scopes = Scopes,
+        Scopes = scopes ?? Scopes,
         DataStore = store,
         LoginHint = email,
         // "consent" guarantees a refresh token even when re-authorising; no hint means let the user pick the account.

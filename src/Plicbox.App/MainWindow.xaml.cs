@@ -2712,6 +2712,9 @@ public partial class MainWindow : Window, IReaderHost
             setup.PreviewAppPassword();
             await Task.Delay(800);
             WindowCapture.SavePng(setup, System.IO.Path.Combine(DialogScreenshotDir, "add-account-app-password.png"));
+            setup.PreviewGoogleMail();
+            await Task.Delay(800);
+            WindowCapture.SavePng(setup, System.IO.Path.Combine(DialogScreenshotDir, "add-account-google-mail.png"));
             setup.PreviewDone();
             await Task.Delay(600);
             WindowCapture.SavePng(setup, System.IO.Path.Combine(DialogScreenshotDir, "add-account-done.png"));
