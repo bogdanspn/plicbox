@@ -55,6 +55,11 @@ client doesn't ask for it (`GoogleAuth.MailScopeApproved`). Plicbox opens Google
 picks the password up from the clipboard when it's copied there. Calendar, contacts and tasks are a separate, optional
 Google sign-in (without the mail scope), offered right after the account is added and in Accounts.
 
+While Google still lets the unverified client sign in for mail, the Gmail step also offers "Sign in with Google instead
+(limited)", marked as limited use: Google caps how many people an unverified app can sign in with a restricted scope.
+Once Google refuses, set `GoogleAuth.MailSignInOffered` to false. Accounts that read mail with Google sign-in then move to
+an app password at their next "Sign in again", keeping the sign-in for calendar, contacts and tasks.
+
 With **your own** Google Cloud OAuth client, mail signs in with Google too. One-time setup:
 
 1. [Google Cloud Console](https://console.cloud.google.com/projectcreate): create a project, e.g. "Plicbox".

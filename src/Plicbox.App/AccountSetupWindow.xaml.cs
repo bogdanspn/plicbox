@@ -37,6 +37,7 @@ public partial class AccountSetupWindow : Window
     private bool _googleOnly; // chose the Google button: the address typed is a Google one, whatever its domain
     private Services.ClipboardWatch? _clipboard; // picks up the app password when it's copied from Google's page
     private long? _gmailAdded; // the Gmail account just added with an app password, which can sync calendar, contacts and tasks too
+    private bool _mailDeclined; // the mail box on Google's consent page was left unticked: don't offer that sign-in again
     private readonly Services.Dialogs _dialogs;
 
     public AccountSetupWindow(AccountDiscovery discovery, MailEngine engine, IAccountRepository accounts, GoogleAuth google,
@@ -236,7 +237,7 @@ public partial class AccountSetupWindow : Window
     {
         _step = Step.Google;
         _provider = ProviderKind.Gmail;
-        StepIdentity.Visibility = StepMicrosoft.Visibility = StepPassword.Visibility = Visibility.Collapsed;
+        StepIdentity.Visibility = StepGoogleMail.Visibility = StepMicrosoft.Visibility = StepYahoo.Visibility = StepPassword.Visibility = Visibility.Collapsed;
         StepGoogle.Visibility = Visibility.Visible;
         var how = L.T("Plicbox opens your browser so you sign in with Google directly. Your password never passes through Plicbox.");
         GoogleIntro.Text = _googleHint is null ? how : L.F("{0} uses Google.", _googleHint[(_googleHint.LastIndexOf('@') + 1)..]) + " " + how;
@@ -274,6 +275,7 @@ public partial class AccountSetupWindow : Window
         // The mail box on Google's consent page was left unticked: mail by app password instead.
         if (!result.HasMail)
         {
+            _mailDeclined = true;
             EmailBox.Text = result.Email;
             if (NameBox.Text.Trim().Length == 0) NameBox.Text = result.Name ?? "";
             _found = AccountDiscovery.Gmail(result.Email);
@@ -368,8 +370,20 @@ public partial class AccountSetupWindow : Window
         Subtitle.Text = L.T("One more step, for mail.");
         PrimaryButton.Content = L.T("Add account");
         PrimaryButton.IsEnabled = true;
+        // A sign-in that covers mail is offered while Google allows it (and not twice when it has just been declined there).
+        GoogleSignInOption.Visibility = GoogleAuth.MailSignInOffered && _google.IsConfigured && !_mailDeclined ? Visibility.Visible : Visibility.Collapsed;
         _clipboard ??= new Services.ClipboardWatch(this, Copied);
         AppPasswordButton.Focus();
+    }
+
+    /// <summary>Mail by Google sign-in rather than an app password, while Google still lets Plicbox in that way.</summary>
+    private async void SignInWithGoogleInstead_Click(object sender, RoutedEventArgs e)
+    {
+        HideError();
+        _preferPassword = false;
+        _googleHint = Email;
+        ShowGoogleStep();
+        await RunAsync(SignInWithGoogleAsync); // straight to the browser; "Use an app password instead" comes back here
     }
 
     private void OpenAppPasswordPage_Click(object sender, RoutedEventArgs e) =>

@@ -137,7 +137,14 @@
             <TextBlock Style="{StaticResource Hint}" Margin="0,12,0,0"
                        Text="{local:T 'Google still says the setting isn\'t available? 2-Step Verification may use only passkeys or security keys: add Google Authenticator or a phone number too. In work and school accounts, the admin can also turn app passwords off.'}" />
             <TextBlock Style="{StaticResource Hint}" Margin="0,10,0,0"
-                       Text="{local:T 'Why not Sign in with Google? For mail, Google asks every app that signs in that way to pay for a security audit every year. Plicbox is free and has no servers of its own, so it uses an app password, Gmail\'s own option for mail apps. You can remove it any time on the same Google page.'}" />
+                       Text="{local:T 'Why an app password? For mail, Google asks every app that uses Sign in with Google to pay for a security audit every year. Plicbox is free and has no servers of its own, so it uses an app password, Gmail\'s own option for mail apps. You can remove it any time on the same Google page.'}" />
+            <!-- The other way in, while Google still lets unverified apps sign in for mail (GoogleAuth.MailSignInOffered) -->
+            <StackPanel x:Name="GoogleSignInOption" Margin="0,10,0,0">
+                <TextBlock FontSize="13">
+                    <Hyperlink Click="SignInWithGoogleInstead_Click" Style="{StaticResource QuietLink}"><Run Text="{local:T 'Sign in with Google instead (limited)'}" /></Hyperlink>
+                </TextBlock>
+                <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0"><Run FontWeight="SemiBold" Text="{local:T 'Limited use:'}" /> <Run Text="{local:T 'for mail, Google lets only a limited number of people sign in to an app it hasn\'t checked, and it may stop allowing it later. Then an app password is the way in. Until that happens, one sign-in covers mail, calendar, contacts and tasks, after Google warns that it hasn\'t checked Plicbox.'}" /></TextBlock>
+            </StackPanel>
         </StackPanel>
 
         <!-- Step 2c: Microsoft (Outlook.com, Hotmail, Microsoft 365) -->

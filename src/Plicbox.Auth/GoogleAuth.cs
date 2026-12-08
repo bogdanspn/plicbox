@@ -47,6 +47,12 @@ public sealed class GoogleAuth(ICredentialStore credentials, string clientFilePa
     /// </summary>
     public static bool MailScopeApproved => false;
 
+    /// <summary>
+    /// Until then, the Gmail step still offers Sign in with Google for mail as the other way in. Google lets an unverified
+    /// app sign in only a limited number of people with a restricted scope; once it starts refusing, set this to false.
+    /// </summary>
+    public static bool MailSignInOffered => true;
+
     /// <summary>A new sign-in asks for the mail scope: once Google approves it, or with the user's own client (their project, their limits).</summary>
     public bool SignsInForMail => MailScopeApproved || HasOwnClient;
 
@@ -158,6 +164,8 @@ public sealed class GoogleAuth(ICredentialStore credentials, string clientFilePa
                 if (answer.GetValueOrDefault("error") is { Length: > 0 } error)
                 {
                     page = BrowserPages.SignedIn; // shows Google's error itself, from its address
+                    // Cancelled on Google's page, or refused there (an unverified app past Google's limit of people).
+                    if (error == "access_denied") throw new GoogleSignInRequiredException(L.T("Google didn't give Plicbox access."));
                     throw new TokenResponseException(new TokenErrorResponse
                     {
                         Error = error, ErrorDescription = answer.GetValueOrDefault("error_description"), ErrorUri = answer.GetValueOrDefault("error_uri"),

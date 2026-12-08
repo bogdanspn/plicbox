@@ -135,6 +135,23 @@ public sealed class MailEngine(
         credentials.Save(account.Id, tokenJson);
     }
 
+    /// <summary>
+    /// A Google account that read its mail with its sign-in moves to an app password for mail (Google stopped letting Plicbox
+    /// sign in for mail, or the mail box was left unticked). The sign-in stays for calendar, contacts and tasks, renewed
+    /// with <paramref name="tokenJson"/> when there is a new one.
+    /// </summary>
+    public async Task UseAppPasswordForMailAsync(Account account, string appPassword, string? tokenJson = null, CancellationToken ct = default)
+    {
+        if (account.Auth != AuthKind.GoogleOAuth) throw new InvalidOperationException("Only Gmail accounts signed in with Google switch this way.");
+        // The app password first: stopped halfway, the account still signs in as before.
+        credentials.SaveAppPassword(account.Id, appPassword);
+        if (tokenJson is not null) credentials.Save(account.Id, tokenJson);
+        await accounts.SetAuthAsync(account.Id, AuthKind.GoogleAppPassword, ct);
+        if (_workers.TryRemove(account.Id, out var old)) await old.DisposeAsync();
+        if (await accounts.GetAsync(account.Id, ct) is { } saved) StartWorker(saved);
+        RetryOutbox(account.Id);
+    }
+
     /// <summary>A new mail app password for a Google account (its old one was turned down) and retries straight away.</summary>
     public void UpdateAppPassword(long accountId, string appPassword)
     {

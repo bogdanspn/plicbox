@@ -98,10 +98,22 @@ public sealed class Dialogs(IServiceProvider services)
             string email;
             switch (account.Auth)
             {
+                case AuthKind.GoogleOAuth when !GoogleAuth.MailSignInOffered && !services.GetRequiredService<GoogleAuth>().SignsInForMail:
+                    // Google no longer lets Plicbox sign in for mail: an app password takes over, the sign-in stays for the rest.
+                    if (AskAppPassword(account.Email, switching: true) is not { } replacement) return false;
+                    await services.GetRequiredService<MailEngine>().UseAppPasswordForMailAsync(account, replacement);
+                    return true;
                 case AuthKind.GoogleOAuth:
                     // It reads its mail with the token, so the mail scope is asked for again even while new accounts go without it.
                     var google = await services.GetRequiredService<GoogleAuth>().SignInAsync(account.Email, mail: true, CancellationToken.None);
                     (secret, email) = (google.TokenJson, google.Email);
+                    if (!google.HasMail && string.Equals(email, account.Email, StringComparison.OrdinalIgnoreCase))
+                    {
+                        // The mail box was left unticked on Google's page: mail by app password from now on.
+                        if (AskAppPassword(account.Email, switching: true) is not { } instead) return false;
+                        await services.GetRequiredService<MailEngine>().UseAppPasswordForMailAsync(account, instead, google.TokenJson);
+                        return true;
+                    }
                     break;
                 case AuthKind.GoogleAppPassword when googleServices:
                     var forServices = await services.GetRequiredService<GoogleAuth>().SignInAsync(account.Email, mail: false, CancellationToken.None);
@@ -224,7 +236,8 @@ public sealed class Dialogs(IServiceProvider services)
     /// Asks for a new Google app password: one button opens Google's page for making one, as this account, and the
     /// password is taken as soon as it's copied there (or pasted here). Null when cancelled.
     /// </summary>
-    public string? AskAppPassword(string email)
+    /// <param name="switching">The account read its mail with Google sign-in until now, so 2-Step Verification may still be off.</param>
+    public string? AskAppPassword(string email, bool switching = false)
     {
         var box = new System.Windows.Controls.PasswordBox { Margin = new Thickness(0, 6, 0, 0) };
         var ok = new System.Windows.Controls.Button { Content = L.T("Save"), IsDefault = true, MinWidth = 90, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(12, 5, 12, 5) };
@@ -245,7 +258,19 @@ public sealed class Dialogs(IServiceProvider services)
             return block;
         }
         var panel = new System.Windows.Controls.StackPanel { Margin = new Thickness(24) };
-        panel.Children.Add(Text(L.F("{0} needs a new app password for mail.", email), 14, 0));
+        if (switching)
+        {
+            panel.Children.Add(Text(L.F("{0} reads its mail with an app password from now on, Gmail's own option for mail apps.", email), 14, 0));
+            panel.Children.Add(Text(L.T("Google offers app passwords only with 2-Step Verification on. Already on? Go straight to the app password."), 13, 10));
+            var twoStep = new System.Windows.Controls.Button
+            {
+                Content = L.T("Turn on 2-Step Verification"), HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(12, 6, 12, 6), Cursor = System.Windows.Input.Cursors.Hand,
+            };
+            twoStep.Click += (_, _) => Process.Start(new ProcessStartInfo(GoogleAppPasswords.TwoStepUrl(email)) { UseShellExecute = true });
+            panel.Children.Add(twoStep);
+        }
+        else panel.Children.Add(Text(L.F("{0} needs a new app password for mail.", email), 14, 0));
         panel.Children.Add(create);
         panel.Children.Add(Text(L.T("On Google's page, type Plicbox as the app name and select Create. Then copy the 16-letter password: Plicbox picks it up by itself and finishes."), 13, 10));
         panel.Children.Add(Text(L.T("Not signed in to that account in your browser? Google asks you to sign in first, then shows the page."), 12, 4, muted: true));
