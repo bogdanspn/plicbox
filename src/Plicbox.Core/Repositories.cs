@@ -68,6 +68,11 @@ public interface IMessageRepository
     Task<IReadOnlyList<long>> DeleteByMessageIdAsync(long folderId, string messageId, long keepId = 0, CancellationToken ct = default);
     Task UpsertBatchAsync(IReadOnlyList<MessageSummary> messages, CancellationToken ct = default);
     Task SetFlagsAsync(long id, bool isRead, bool isFlagged, CancellationToken ct = default);
+    /// <summary>
+    /// Marks the other copies of a message in its account (same Message-ID header, in other folders such as All Mail) read
+    /// or unread; returns the copies that changed.
+    /// </summary>
+    Task<IReadOnlyList<(long Id, long FolderId)>> SetReadForCopiesAsync(long accountId, string messageId, long exceptId, bool isRead, CancellationToken ct = default);
     /// <summary>Changes a message's date (in the Outbox: when it goes).</summary>
     Task SetDateAsync(long id, DateTimeOffset date, CancellationToken ct = default);
     /// <summary>How far sending a message in the Outbox got (moving it elsewhere starts over).</summary>

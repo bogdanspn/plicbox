@@ -450,6 +450,16 @@ public sealed class MessageRepository(Database db) : IMessageRepository
             new { id, isRead, isFlagged }, cancellationToken: ct));
     }
 
+    public async Task<IReadOnlyList<(long Id, long FolderId)>> SetReadForCopiesAsync(long accountId, string messageId, long exceptId, bool isRead, CancellationToken ct = default)
+    {
+        using var conn = db.Open();
+        return (await conn.QueryAsync<(long Id, long FolderId)>(new CommandDefinition("""
+            UPDATE messages SET is_read = @isRead
+            WHERE account_id = @accountId AND message_id = @messageId AND id <> @exceptId AND is_read <> @isRead
+            RETURNING id, folder_id
+            """, new { accountId, messageId, exceptId, isRead }, cancellationToken: ct))).ToList();
+    }
+
     public async Task SetDateAsync(long id, DateTimeOffset date, CancellationToken ct = default)
     {
         using var conn = db.Open();

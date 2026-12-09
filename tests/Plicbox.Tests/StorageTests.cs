@@ -315,6 +315,26 @@ public sealed class StorageTests : IDisposable
     }
 
     [Fact]
+    public async Task Reading_one_copy_marks_the_other_copies_read()
+    {
+        var (inbox, _) = await SeedAccountAsync();
+        var allMail = new Folder { AccountId = inbox.AccountId, Path = "[Gmail]/All Mail", Name = "All Mail", Role = FolderRole.All };
+        allMail = allMail with { Id = await new FolderRepository(_db).UpsertAsync(allMail) };
+
+        var shown = await _messages.UpsertAsync(Msg(inbox, 1, "Plans") with { MessageId = "a@x" });
+        var copy = await _messages.UpsertAsync(Msg(allMail, 9, "Plans") with { MessageId = "a@x" });
+        var other = await _messages.UpsertAsync(Msg(allMail, 10, "Other") with { MessageId = "b@x" });
+
+        await _messages.SetFlagsAsync(shown, isRead: true, isFlagged: false);
+        var changed = await _messages.SetReadForCopiesAsync(inbox.AccountId, "a@x", shown, isRead: true);
+
+        Assert.Equal((copy, allMail.Id), Assert.Single(changed));
+        Assert.True((await _messages.GetAsync(copy))!.IsRead);
+        Assert.False((await _messages.GetAsync(other))!.IsRead);
+        Assert.Empty(await _messages.SetReadForCopiesAsync(inbox.AccountId, "a@x", shown, isRead: true)); // nothing left to change
+    }
+
+    [Fact]
     public async Task Conversations_span_folders_and_count_label_copies_once()
     {
         var (inbox, trash) = await SeedAccountAsync();

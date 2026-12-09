@@ -724,10 +724,24 @@ public sealed class MailEngine(
     public async Task SetFlagsAsync(MessageSummary m, bool isRead, bool isFlagged)
     {
         await messages.SetFlagsAsync(m.Id, isRead, isFlagged);
-        if ((await FolderAsync(m.AccountId, m.FolderId))?.Role == FolderRole.Outbox) return; // no server has it
-        await ops.AddAsync(new PendingOp { AccountId = m.AccountId, Kind = PendingOpKind.Flags, MessageId = m.Id });
-        Sending(m);
-        Nudge(m.AccountId);
+        // Read in one folder is read in all: the same mail in All Mail (or anywhere else in the account) follows. Each
+        // copy is told to the server too, so servers that keep folder copies apart agree, and a sync doesn't undo it.
+        var copies = string.IsNullOrEmpty(m.MessageId) ? []
+            : await messages.SetReadForCopiesAsync(m.AccountId, m.MessageId, m.Id, isRead);
+        var queued = false;
+        foreach (var (id, folderId) in copies)
+            if ((await FolderAsync(m.AccountId, folderId))?.Role != FolderRole.Outbox)
+            {
+                await ops.AddAsync(new PendingOp { AccountId = m.AccountId, Kind = PendingOpKind.Flags, MessageId = id });
+                queued = true;
+            }
+        if ((await FolderAsync(m.AccountId, m.FolderId))?.Role != FolderRole.Outbox) // the Outbox: no server has it
+        {
+            await ops.AddAsync(new PendingOp { AccountId = m.AccountId, Kind = PendingOpKind.Flags, MessageId = m.Id });
+            Sending(m);
+            queued = true;
+        }
+        if (queued) Nudge(m.AccountId);
     }
 
     /// <summary>
