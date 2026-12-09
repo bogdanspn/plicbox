@@ -1210,7 +1210,9 @@ public sealed partial class MainViewModel : ObservableObject
                     .Sum(f => counts.TotalByFolder.GetValueOrDefault(f.Id)),
                 // Like eM Client: Drafts counts what's waiting in it (shown muted, not as unread); Sent has no badge.
                 NodeKind.Folder when node.Role is FolderRole.Drafts or FolderRole.Outbox => counts.TotalByFolder.GetValueOrDefault(node.FolderId),
-                NodeKind.Folder when node.Role == FolderRole.Sent => 0,
+                // Trash has none either: deleted mail isn't waiting to be read, and Unread leaves it out, so a badge
+                // here would point at mail Unread never shows.
+                NodeKind.Folder when node.Role is FolderRole.Sent or FolderRole.Trash => 0,
                 NodeKind.Folder => counts.UnreadByFolder.GetValueOrDefault(node.FolderId),
                 _ => 0,
             };
